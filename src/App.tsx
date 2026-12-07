@@ -5,6 +5,7 @@ import { evaluateAllAreas, MAX_YEAR, MIN_YEAR } from './engine/gridEngine';
 import { downloadLocationReport } from './engine/reportExport';
 import { parseFromHash, serializeToHash } from './engine/urlState';
 import type { AreaEvaluation, PersonaId, UserQueryState } from './types/vnext';
+import { HelpModal } from './components/HelpModal';
 import { HybridMap, type CameraTarget } from './components/HybridMap';
 import { LeftSidebar, type MapOverlayFlags } from './components/LeftSidebar';
 import { RightPanel } from './components/RightPanel';
@@ -36,6 +37,7 @@ export default function App() {
         query: DEFAULT_QUERY,
         selectedAreaId: 'utr-merwede',
         darkMode: false,
+        plainLanguage: true,
       }),
     [],
   );
@@ -43,6 +45,9 @@ export default function App() {
   const [query, setQuery] = useState<UserQueryState>(initial.query);
   const [selectedAreaId, setSelectedAreaId] = useState<string | null>(initial.selectedAreaId);
   const [darkMode, setDarkMode] = useState<boolean>(initial.darkMode);
+  const [plainLanguage, setPlainLanguage] = useState<boolean>(initial.plainLanguage);
+  const [helpOpen, setHelpOpen] = useState<boolean>(false);
+  const [helpSearch, setHelpSearch] = useState<string>('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
 
@@ -62,11 +67,11 @@ export default function App() {
 
   // Synchroniseer volledige state naar deelbare URL-hash
   useEffect(() => {
-    const nextHash = serializeToHash({ query, selectedAreaId, darkMode });
+    const nextHash = serializeToHash({ query, selectedAreaId, darkMode, plainLanguage });
     if (window.location.hash !== nextHash) {
       window.history.replaceState(null, '', nextHash);
     }
-  }, [query, selectedAreaId, darkMode]);
+  }, [query, selectedAreaId, darkMode, plainLanguage]);
 
   // Jaar-animatie (2026..2035)
   useEffect(() => {
@@ -101,6 +106,7 @@ export default function App() {
 
   const handleSelectPersona = useCallback((persona: PersonaId) => {
     setIsPlayingHours(false);
+    setPlainLanguage(persona !== 'expert');
     const meta = PERSONA_META[persona];
     setQuery((prev) => ({
       ...prev,
@@ -190,6 +196,11 @@ export default function App() {
     [query],
   );
 
+  const handleOpenGlossary = useCallback((termKey: string) => {
+    setHelpSearch(termKey);
+    setHelpOpen(true);
+  }, []);
+
   return (
     <div
       className={`flex h-screen w-screen flex-col overflow-hidden ${
@@ -200,6 +211,10 @@ export default function App() {
         persona={query.persona}
         onSelectPersona={handleSelectPersona}
         onSelectArea={handleSelectArea}
+        onOpenHelp={() => {
+          setHelpSearch('');
+          setHelpOpen(true);
+        }}
         onCopyShareLink={handleCopyShareLink}
         copiedLink={copiedLink}
         darkMode={darkMode}
@@ -215,6 +230,9 @@ export default function App() {
           evaluations={evaluations}
           overlays={overlays}
           onChangeOverlays={setOverlays}
+          plainLanguage={plainLanguage}
+          onChangePlainLanguage={setPlainLanguage}
+          onOpenGlossary={handleOpenGlossary}
           darkMode={darkMode}
         />
 
@@ -259,6 +277,8 @@ export default function App() {
           selectedEval={selectedEval}
           evaluations={evaluations}
           query={query}
+          plainLanguage={plainLanguage}
+          onOpenGlossary={handleOpenGlossary}
           onSelectArea={handleSelectArea}
           onCloseArea={() => setSelectedAreaId(null)}
           onChangeYear={(y) => {
@@ -270,6 +290,15 @@ export default function App() {
           darkMode={darkMode}
         />
       </main>
+
+      <HelpModal
+        open={helpOpen}
+        initialSearch={helpSearch}
+        onClose={() => setHelpOpen(false)}
+        plainLanguage={plainLanguage}
+        onTogglePlainLanguage={setPlainLanguage}
+        darkMode={darkMode}
+      />
     </div>
   );
 }

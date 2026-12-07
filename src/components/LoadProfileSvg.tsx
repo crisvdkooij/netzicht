@@ -1,12 +1,16 @@
 import { useState } from 'react';
 import { Clock, Snowflake, Sun } from 'lucide-react';
+import { formatOffPeakHint } from '../data/glossary';
 import type { AreaEvaluation, Season } from '../types/vnext';
+import { TermTip } from './TermTip';
 
 interface LoadProfileSvgProps {
   evaluation: AreaEvaluation;
   season: Season;
   onChangeSeason: (s: Season) => void;
   selectedHour: number | null;
+  plainLanguage: boolean;
+  onOpenGlossary: (termKey: string) => void;
   darkMode: boolean;
 }
 
@@ -15,6 +19,8 @@ export function LoadProfileSvg({
   season,
   onChangeSeason,
   selectedHour,
+  plainLanguage,
+  onOpenGlossary,
   darkMode,
 }: LoadProfileSvgProps) {
   const [hoveredHour, setHoveredHour] = useState<number | null>(null);
@@ -92,7 +98,7 @@ export function LoadProfileSvg({
       </div>
 
       <div
-        className={`mb-2 rounded-lg px-2.5 py-1 text-[11px] font-medium ${
+        className={`mb-2 rounded-lg px-2.5 py-1.5 text-[11px] font-medium leading-snug ${
           freeHours >= 8
             ? darkMode
               ? 'bg-violet-500/15 text-violet-200 border border-violet-500/30'
@@ -102,9 +108,26 @@ export function LoadProfileSvg({
               : 'bg-red-50 text-red-900 border border-red-200'
         }`}
       >
-        {freeHours >= 8
-          ? `${freeHours} uur/dag ≥ 25% vrije ruimte — kansrijk voor TDTR / slim laden`
-          : `Slechts ${freeHours} uur/dag met ruime daluurmarge (${season === 'winter' ? 'winter' : 'zomer'})`}
+        {freeHours >= 8 ? (
+          <>
+            <strong>{freeHours} uur/dag</strong> ruimte ({formatOffPeakHint(evaluation.direction, freeHours)}) — geschikt voor{' '}
+            {plainLanguage ? (
+              <>
+                stroom buiten piekuren (
+                <TermTip termKey="TDTR" darkMode={darkMode} onOpenGlossary={onOpenGlossary}>
+                  TDTR
+                </TermTip>
+                )
+              </>
+            ) : (
+              <TermTip termKey="TDTR" darkMode={darkMode} onOpenGlossary={onOpenGlossary}>
+                TDTR
+              </TermTip>
+            )}
+          </>
+        ) : (
+          `Slechts ${freeHours} uur/dag vrije marge (${season === 'winter' ? 'winter' : 'zomer'}) — vrijwel hele dag druk`
+        )}
       </div>
 
       <svg

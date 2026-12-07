@@ -8,6 +8,7 @@ import {
   Palette,
   Sparkles,
 } from 'lucide-react';
+import { formatPowerAnalogy } from '../data/glossary';
 import {
   BEDRIJF_PRESETS,
   CHAIN_LINK_META,
@@ -17,6 +18,7 @@ import {
   STATUS_META,
 } from '../data/meta';
 import { computeTierSummaryBars, resolveConnectionScope } from '../engine/gridEngine';
+import { TermTip } from './TermTip';
 import type {
   AreaEvaluation,
   CapacityStatus,
@@ -48,6 +50,9 @@ interface LeftSidebarProps {
   evaluations: Record<string, AreaEvaluation>;
   overlays: MapOverlayFlags;
   onChangeOverlays: (next: MapOverlayFlags) => void;
+  plainLanguage: boolean;
+  onChangePlainLanguage: (plain: boolean) => void;
+  onOpenGlossary: (termKey: string) => void;
   darkMode: boolean;
 }
 
@@ -73,13 +78,14 @@ const REGIO_TARGETS: Array<{ id: RegioTarget; label: string }> = [
 const TIER_ROWS: Array<{
   id: 'ehs' | 'hs' | 'ms' | 'ls';
   label: string;
+  plainLabel: string;
   kv: string;
   color: string;
 }> = [
-  { id: 'ehs', label: 'EHS-net', kv: '380 · 220 kV', color: '#0284c7' },
-  { id: 'hs', label: 'HS-net', kv: '150 · 110 kV', color: '#0d9488' },
-  { id: 'ms', label: 'MS-net', kv: '10–20 kV', color: '#6366f1' },
-  { id: 'ls', label: 'LS-net', kv: '0,4 kV straat', color: '#ec4899' },
+  { id: 'ehs', label: 'EHS-net', plainLabel: 'Landelijk net', kv: '380 · 220 kV', color: '#0284c7' },
+  { id: 'hs', label: 'HS-net', plainLabel: 'Regionaal net', kv: '150 · 110 kV', color: '#f59e0b' },
+  { id: 'ms', label: 'MS-net', plainLabel: 'Wijk- & bedrijvennet', kv: '10–20 kV', color: '#6366f1' },
+  { id: 'ls', label: 'LS-net', plainLabel: 'Net in de straat', kv: '0,4 kV', color: '#ec4899' },
 ];
 
 // Logaritmische schaal voor bedrijf/opwek vermogensslider (0.1 MW .. 250 MW)
@@ -109,6 +115,9 @@ export function LeftSidebar({
   evaluations,
   overlays,
   onChangeOverlays,
+  plainLanguage,
+  onChangePlainLanguage,
+  onOpenGlossary,
   darkMode,
 }: LeftSidebarProps) {
   const personaMeta = PERSONA_META[query.persona];
@@ -136,18 +145,18 @@ export function LeftSidebar({
           : 'invoeding'
         : query.direction;
 
-  const contractChoices: Array<{ id: ContractOptionType; label: string }> =
+  const contractChoices: Array<{ id: ContractOptionType; label: string; plainLabel: string }> =
     activeDir === 'invoeding'
       ? [
-          { id: 'tdtr', label: 'TDTR' },
-          { id: 'non_firm_ato', label: 'Non-firm' },
-          { id: 'batterij_combi', label: 'Batterij' },
-          { id: 'cable_pooling', label: 'Cable pool' },
+          { id: 'tdtr', label: 'TDTR', plainLabel: 'Buiten piek (TDTR)' },
+          { id: 'non_firm_ato', label: 'Non-firm', plainLabel: 'Soms dimmen' },
+          { id: 'batterij_combi', label: 'Batterij', plainLabel: 'Met batterij' },
+          { id: 'cable_pooling', label: 'Cable pool', plainLabel: 'Delen (zon+wind)' },
         ]
       : [
-          { id: 'tdtr', label: 'TDTR' },
-          { id: 'non_firm_ato', label: 'Non-firm' },
-          { id: 'batterij_combi', label: 'Batterij' },
+          { id: 'tdtr', label: 'TDTR', plainLabel: 'Buiten piek (TDTR)' },
+          { id: 'non_firm_ato', label: 'Non-firm', plainLabel: 'Soms dimmen' },
+          { id: 'batterij_combi', label: 'Batterij', plainLabel: 'Met batterij' },
         ];
 
   const availableColorModes: ColorMode[] =
@@ -266,6 +275,9 @@ export function LeftSidebar({
                       {formatPower(query.powerMw)}
                     </span>
                   </div>
+                  <div className={`mb-1.5 text-[10px] ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                    {formatPowerAnalogy(query.powerMw)}
+                  </div>
                   <input
                     type="range"
                     min={0}
@@ -341,6 +353,9 @@ export function LeftSidebar({
                     <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono-num font-bold text-emerald-700 dark:text-emerald-300">
                       {formatPower(query.powerMw)}
                     </span>
+                  </div>
+                  <div className={`mb-1.5 text-[10px] ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                    {formatPowerAnalogy(query.powerMw)}
                   </div>
                   <input
                     type="range"
@@ -426,7 +441,9 @@ export function LeftSidebar({
             >
               Aansluitpunt:{' '}
               <strong style={{ color: CHAIN_LINK_META[connectionLink].color }}>
-                {CHAIN_LINK_META[connectionLink].label}
+                {plainLanguage
+                  ? CHAIN_LINK_META[connectionLink].plainLabel
+                  : CHAIN_LINK_META[connectionLink].label}
               </strong>{' '}
               · <span className="font-mono-num font-semibold">{countingLinks.size} van 7</span> schakels tellen mee.
             </div>
@@ -449,7 +466,7 @@ export function LeftSidebar({
             <div className="mb-1.5 flex items-center justify-between gap-2">
               <span className="flex items-center gap-1.5 text-xs font-bold">
                 <Sparkles className="h-3.5 w-3.5 text-violet-500" />
-                Slim / Flex meenemen
+                {plainLanguage ? 'Slimme oplossingen tonen' : 'Slim / Flex meenemen'}
               </span>
               <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-500/15 px-2 py-0.5 font-mono-num text-[10px] font-bold text-violet-700 dark:text-violet-300">
                 {query.includeFlex
@@ -474,7 +491,17 @@ export function LeftSidebar({
                     : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
-                Alleen vast (ATO)
+                {plainLanguage ? (
+                  'Altijd stroom (vast)'
+                ) : (
+                  <>
+                    Alleen vast (
+                    <TermTip termKey="ATO" darkMode={darkMode} onOpenGlossary={onOpenGlossary}>
+                      ATO
+                    </TermTip>
+                    )
+                  </>
+                )}
               </button>
               <button
                 type="button"
@@ -485,7 +512,7 @@ export function LeftSidebar({
                     : 'text-slate-500 hover:text-violet-600 dark:hover:text-violet-300'
                 }`}
               >
-                Inclusief flex
+                {plainLanguage ? 'Inclusief slim / flex' : 'Inclusief flex'}
               </button>
             </div>
 
@@ -506,7 +533,7 @@ export function LeftSidebar({
                             : 'border-violet-200 bg-white text-violet-900 hover:bg-violet-100/70'
                       }`}
                     >
-                      {c.label}
+                      {plainLanguage ? c.plainLabel : c.label}
                     </button>
                   );
                 })}
@@ -621,7 +648,7 @@ export function LeftSidebar({
                         className="h-2 w-2 rounded-full"
                         style={{ backgroundColor: tier.color }}
                       />
-                      {tier.label}
+                      {plainLanguage ? tier.plainLabel : tier.label}
                       <span className="font-normal opacity-65">{tier.kv}</span>
                     </span>
                     {isConnTier && (
@@ -659,9 +686,40 @@ export function LeftSidebar({
             SECTIE 4: KAARTLAGEN & KLEURENBLINDEN-PATRONEN
         ============================================================ */}
         <section className={`border-t pt-3 ${darkMode ? 'border-slate-800' : 'border-slate-200'}`}>
-          <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            <Eye className="h-3.5 w-3.5 text-sky-500" />
-            Kaartlagen &amp; weergave
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <Eye className="h-3.5 w-3.5 text-sky-500" />
+              Kaartlagen &amp; taal
+            </span>
+            <div
+              className={`flex rounded-md border p-0.5 text-[10px] font-semibold ${
+                darkMode ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-slate-100'
+              }`}
+              title="Schakel tussen gewone taal en technische netbeheer-vaktermen"
+            >
+              <button
+                type="button"
+                onClick={() => onChangePlainLanguage(true)}
+                className={`rounded px-1.5 py-0.5 cursor-pointer ${
+                  plainLanguage
+                    ? 'bg-sky-600 text-white'
+                    : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                }`}
+              >
+                Klare taal
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangePlainLanguage(false)}
+                className={`rounded px-1.5 py-0.5 cursor-pointer ${
+                  !plainLanguage
+                    ? 'bg-sky-600 text-white'
+                    : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                }`}
+              >
+                Vak
+              </button>
+            </div>
           </div>
           <div className="grid grid-cols-1 gap-1 text-xs">
             {(

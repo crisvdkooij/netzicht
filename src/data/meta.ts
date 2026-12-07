@@ -135,6 +135,7 @@ export const CHAIN_LINK_META: Record<
   ChainLinkId,
   {
     label: string;
+    plainLabel: string;
     shortLabel: string;
     voltageLabel: string;
     color: string;
@@ -144,6 +145,7 @@ export const CHAIN_LINK_META: Record<
 > = {
   ehs: {
     label: 'EHS-net (landelijk)',
+    plainLabel: 'Landelijk hoogspanningsnet',
     shortLabel: 'EHS',
     voltageLabel: '380 · 220 kV',
     color: '#0284c7',
@@ -152,6 +154,7 @@ export const CHAIN_LINK_META: Record<
   },
   koppelstation: {
     label: 'Koppelstation',
+    plainLabel: 'Landelijk verdeelstation',
     shortLabel: 'Koppel',
     voltageLabel: '380/150 kV',
     color: '#0ea5e9',
@@ -160,6 +163,7 @@ export const CHAIN_LINK_META: Record<
   },
   hs: {
     label: 'HS-net (regionaal)',
+    plainLabel: 'Regionaal transportnet',
     shortLabel: 'HS',
     voltageLabel: '150 · 110 kV',
     color: '#0d9488',
@@ -168,6 +172,7 @@ export const CHAIN_LINK_META: Record<
   },
   onderstation: {
     label: 'Onderstation',
+    plainLabel: 'Regionaal onderstation',
     shortLabel: 'OS',
     voltageLabel: '150/10–50 kV',
     color: '#14b8a6',
@@ -176,6 +181,7 @@ export const CHAIN_LINK_META: Record<
   },
   ms: {
     label: 'MS-net (distributie)',
+    plainLabel: 'Wijk- en bedrijvennet',
     shortLabel: 'MS',
     voltageLabel: '10–20 kV',
     color: '#6366f1',
@@ -184,6 +190,7 @@ export const CHAIN_LINK_META: Record<
   },
   wijkstation: {
     label: 'Wijkstation',
+    plainLabel: 'Transformatorhuisje in de wijk',
     shortLabel: 'Wijktrafo',
     voltageLabel: '10/0,4 kV',
     color: '#a855f7',
@@ -192,6 +199,7 @@ export const CHAIN_LINK_META: Record<
   },
   ls: {
     label: 'LS-net (in de straat)',
+    plainLabel: 'Kabel in de straat',
     shortLabel: 'LS',
     voltageLabel: '0,4 kV',
     color: '#ec4899',

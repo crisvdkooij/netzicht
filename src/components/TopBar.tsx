@@ -4,6 +4,7 @@ import {
   Building2,
   Check,
   Factory,
+  HelpCircle,
   Home,
   Moon,
   Search,
@@ -20,6 +21,7 @@ interface TopBarProps {
   persona: PersonaId;
   onSelectPersona: (p: PersonaId) => void;
   onSelectArea: (areaId: string, flyTo?: boolean) => void;
+  onOpenHelp: () => void;
   onCopyShareLink: () => void;
   copiedLink: boolean;
   darkMode: boolean;
@@ -46,6 +48,7 @@ export function TopBar({
   persona,
   onSelectPersona,
   onSelectArea,
+  onOpenHelp,
   onCopyShareLink,
   copiedLink,
   darkMode,
@@ -154,7 +157,7 @@ export function TopBar({
       {/* Right: Autocomplete Search + Share URL + Theme Toggle */}
       <div className="flex items-center gap-2 shrink-0">
         {/* Global Place / Station Search */}
-        <div className="relative w-[210px] xl:w-[260px]">
+        <div className="relative w-[180px] xl:w-[235px]">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
           <input
             ref={inputRef}
@@ -215,6 +218,21 @@ export function TopBar({
             </div>
           )}
         </div>
+
+        {/* Bescheiden ? Uitleg knop */}
+        <button
+          type="button"
+          onClick={onOpenHelp}
+          title="Begrippenlijst & uitleg in gewone taal"
+          className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+            darkMode
+              ? 'border-sky-500/40 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20'
+              : 'border-sky-300/80 bg-sky-50 text-sky-700 hover:bg-sky-100'
+          }`}
+        >
+          <HelpCircle className="h-3.5 w-3.5 shrink-0" />
+          <span>Uitleg</span>
+        </button>
 
         {/* Shareable URL button */}
         <button

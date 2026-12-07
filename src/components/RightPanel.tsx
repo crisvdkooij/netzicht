@@ -13,20 +13,25 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import { formatHomesEquivalent } from '../data/glossary';
 import { CHAIN_LINK_META, STATUS_META } from '../data/meta';
 import { findNearestAvailableArea } from '../engine/gridEngine';
 import type {
   AreaEvaluation,
   CapacityStatus,
+  ContractOptionType,
   Season,
   UserQueryState,
 } from '../types/vnext';
 import { LoadProfileSvg } from './LoadProfileSvg';
+import { TermTip } from './TermTip';
 
 interface RightPanelProps {
   selectedEval: AreaEvaluation | null;
   evaluations: Record<string, AreaEvaluation>;
   query: UserQueryState;
+  plainLanguage: boolean;
+  onOpenGlossary: (termKey: string) => void;
   onSelectArea: (areaId: string, flyTo?: boolean) => void;
   onCloseArea: () => void;
   onChangeYear: (y: number) => void;
@@ -35,12 +40,22 @@ interface RightPanelProps {
   darkMode: boolean;
 }
 
+const PLAIN_CONTRACT_TITLES: Record<ContractOptionType, { title: string; termKey: string; badge: string }> = {
+  vast: { title: 'Altijd stroom (vast)', termKey: 'ATO', badge: 'ATO' },
+  tdtr: { title: 'Stroom buiten piekuren', termKey: 'TDTR', badge: 'TDTR' },
+  non_firm_ato: { title: 'Soms tijdelijk dimmen', termKey: 'Non-firm', badge: 'Non-firm' },
+  batterij_combi: { title: 'Piek opvangen met batterij', termKey: 'Peakshaving', badge: 'Peakshaving' },
+  cable_pooling: { title: 'Aansluiting delen', termKey: 'Cable pooling', badge: 'Cable pooling' },
+};
+
 type SortKey = 'name' | 'load' | 'queue' | 'year';
 
 export function RightPanel({
   selectedEval,
   evaluations,
   query,
+  plainLanguage,
+  onOpenGlossary,
   onSelectArea,
   onCloseArea,
   onChangeYear,
@@ -153,6 +168,11 @@ export function RightPanel({
               <div className="font-mono-num text-sm font-bold text-red-600 dark:text-red-400">
                 {totalQueueMw.toLocaleString('nl-NL')} MW
               </div>
+              {plainLanguage && totalQueueMw > 0 && (
+                <div className="text-[9px] text-slate-400 truncate">
+                  {formatHomesEquivalent(totalQueueMw)}
+                </div>
+              )}
             </div>
             <div className={`rounded-lg border p-2 ${darkMode ? 'border-slate-800 bg-slate-950' : 'border-slate-200 bg-white'}`}>
               <div className="text-[10px] text-slate-500">Flex geopend</div>
@@ -364,9 +384,23 @@ export function RightPanel({
           >
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
             <div className="leading-snug">
-              <strong>Doorwerking hoger netvlak:</strong> het knelpunt zit op{' '}
-              <strong>{ev.bottleneckLink.label} ({ev.bottleneckLink.peakLoadPct}%)</strong>, niet lokaal op{' '}
-              {CHAIN_LINK_META[ev.connectionLink].shortLabel}.
+              <strong>
+                <TermTip termKey="Doorwerking" darkMode={darkMode} onOpenGlossary={onOpenGlossary}>
+                  {plainLanguage ? 'File hogerop in het net:' : 'Doorwerking hoger netvlak:'}
+                </TermTip>
+              </strong>{' '}
+              het knelpunt zit op{' '}
+              <strong>
+                {plainLanguage
+                  ? CHAIN_LINK_META[ev.bottleneckLink.id].plainLabel
+                  : ev.bottleneckLink.label}{' '}
+                ({ev.bottleneckLink.peakLoadPct}%)
+              </strong>
+              , niet lokaal op{' '}
+              {plainLanguage
+                ? CHAIN_LINK_META[ev.connectionLink].plainLabel
+                : CHAIN_LINK_META[ev.connectionLink].shortLabel}
+              .
             </div>
           </div>
         )}
@@ -405,6 +439,11 @@ export function RightPanel({
                 darkMode={darkMode}
                 label="Wachtrij"
                 value={ev.totalQueueMw > 0 ? `${ev.totalQueueMw} MW` : 'Geen'}
+                sub={
+                  plainLanguage && ev.totalQueueMw > 0
+                    ? formatHomesEquivalent(ev.totalQueueMw)
+                    : undefined
+                }
               />
               <KpiBox
                 darkMode={darkMode}
@@ -462,7 +501,9 @@ export function RightPanel({
                       >
                         {lMeta.shortLabel}
                       </span>
-                      <span className="truncate text-[11px] font-semibold">{link.label}</span>
+                      <span className="truncate text-[11px] font-semibold">
+                        {plainLanguage ? lMeta.plainLabel : link.label}
+                      </span>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       {link.isConnectionPoint && (
@@ -493,7 +534,10 @@ export function RightPanel({
                     </span>
                     {query.persona === 'expert' && (
                       <span className="font-mono-num text-[10px] text-slate-400">
-                        {link.capacityMva} MVA
+                        {link.capacityMva}{' '}
+                        <TermTip termKey="MVA" darkMode={darkMode} onOpenGlossary={onOpenGlossary}>
+                          MVA
+                        </TermTip>
                       </span>
                     )}
                   </div>
@@ -565,6 +609,8 @@ export function RightPanel({
           season={query.season}
           onChangeSeason={onChangeSeason}
           selectedHour={query.selectedHour}
+          plainLanguage={plainLanguage}
+          onOpenGlossary={onOpenGlossary}
           darkMode={darkMode}
         />
 
@@ -577,12 +623,13 @@ export function RightPanel({
           <div className="mb-2 flex items-center justify-between">
             <span className="flex items-center gap-1.5 text-xs font-bold">
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-              Aansluit- &amp; Flexvergelijker
+              {plainLanguage ? 'Welke aansluiting past hier?' : 'Aansluit- & Flexvergelijker'}
             </span>
           </div>
 
           <div className="space-y-1.5">
             {ev.contractOptions.map((opt) => {
+              const plainInfo = PLAIN_CONTRACT_TITLES[opt.type];
               const badge =
                 opt.feasibility === 'direct'
                   ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
@@ -604,8 +651,33 @@ export function RightPanel({
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold">{opt.label}</span>
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${badge}`}>
+                    <span className="font-semibold">
+                      {plainLanguage ? (
+                        <>
+                          {plainInfo.title}{' '}
+                          <span className="text-[10px] font-normal text-slate-400">
+                            (
+                            <TermTip
+                              termKey={plainInfo.termKey}
+                              darkMode={darkMode}
+                              onOpenGlossary={onOpenGlossary}
+                            >
+                              {plainInfo.badge}
+                            </TermTip>
+                            )
+                          </span>
+                        </>
+                      ) : (
+                        <TermTip
+                          termKey={plainInfo.termKey}
+                          darkMode={darkMode}
+                          onOpenGlossary={onOpenGlossary}
+                        >
+                          {opt.label}
+                        </TermTip>
+                      )}
+                    </span>
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold shrink-0 ${badge}`}>
                       {text}
                     </span>
                   </div>
@@ -621,7 +693,9 @@ export function RightPanel({
             <div className={`rounded-lg border py-1.5 ${darkMode ? 'border-slate-800 bg-slate-950' : 'border-slate-200 bg-white'}`}>
               <div className="flex items-center justify-center gap-1 text-slate-500">
                 <Sparkles className="h-2.5 w-2.5 text-violet-500" />
-                GOPACS
+                <TermTip termKey="GOPACS" darkMode={darkMode} onOpenGlossary={onOpenGlossary}>
+                  {plainLanguage ? 'Flex-vraag' : 'GOPACS'}
+                </TermTip>
               </div>
               <div className="font-mono-num text-xs font-bold">
                 {ev.area.gopacsFlexMw[ev.direction === 'afname' ? 0 : 1]} MW
@@ -630,14 +704,18 @@ export function RightPanel({
             <div className={`rounded-lg border py-1.5 ${darkMode ? 'border-slate-800 bg-slate-950' : 'border-slate-200 bg-white'}`}>
               <div className="flex items-center justify-center gap-1 text-slate-500">
                 <GitBranch className="h-2.5 w-2.5 text-emerald-500" />
-                Cable pool
+                <TermTip termKey="Cable pooling" darkMode={darkMode} onOpenGlossary={onOpenGlossary}>
+                  {plainLanguage ? 'Delen' : 'Cable pool'}
+                </TermTip>
               </div>
               <div className="font-mono-num text-xs font-bold">{ev.area.cablePoolingScore}/100</div>
             </div>
             <div className={`rounded-lg border py-1.5 ${darkMode ? 'border-slate-800 bg-slate-950' : 'border-slate-200 bg-white'}`}>
               <div className="flex items-center justify-center gap-1 text-slate-500">
                 <BatteryCharging className="h-2.5 w-2.5 text-sky-500" />
-                Batterij
+                <TermTip termKey="Peakshaving" darkMode={darkMode} onOpenGlossary={onOpenGlossary}>
+                  Batterij
+                </TermTip>
               </div>
               <div className="font-mono-num text-xs font-bold">{ev.area.batterySuitabilityScore}/100</div>
             </div>
@@ -680,10 +758,12 @@ export function RightPanel({
 function KpiBox({
   label,
   value,
+  sub,
   darkMode,
 }: {
   label: string;
   value: string;
+  sub?: string;
   darkMode: boolean;
 }) {
   return (
@@ -694,6 +774,7 @@ function KpiBox({
     >
       <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{label}</div>
       <div className="mt-0.5 font-mono-num text-xs font-extrabold truncate">{value}</div>
+      {sub && <div className="text-[9px] text-slate-400 truncate">{sub}</div>}
     </div>
   );
 }

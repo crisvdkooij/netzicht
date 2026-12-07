@@ -14,6 +14,7 @@ export interface ShareableAppState {
   query: UserQueryState;
   selectedAreaId: string | null;
   darkMode: boolean;
+  plainLanguage: boolean;
 }
 
 const VALID_PERSONAS: PersonaId[] = ['thuis', 'bedrijf', 'opwek', 'regio', 'expert'];
@@ -37,7 +38,7 @@ const VALID_LINKS: ChainLinkId[] = [
 ];
 
 export function serializeToHash(state: ShareableAppState): string {
-  const { query, selectedAreaId, darkMode } = state;
+  const { query, selectedAreaId, darkMode, plainLanguage } = state;
   const params = new URLSearchParams();
   if (selectedAreaId) params.set('plek', selectedAreaId);
   params.set('jaar', String(query.year));
@@ -50,6 +51,7 @@ export function serializeToHash(state: ShareableAppState): string {
   if (query.focusTier !== 'chain') params.set('vlak', query.focusTier);
   if (query.season !== 'winter') params.set('seizoen', query.season);
   if (darkMode) params.set('dark', '1');
+  if (!plainLanguage) params.set('taal', 'vak');
   return `#${query.persona}?${params.toString()}`;
 }
 
@@ -110,6 +112,9 @@ export function parseFromHash(
 
   const plek = params.get('plek');
   const darkMode = params.has('dark') ? params.get('dark') === '1' : fallback.darkMode;
+  const plainLanguage = params.has('taal')
+    ? params.get('taal') !== 'vak'
+    : persona !== 'expert';
 
   return {
     query: {
@@ -128,5 +133,6 @@ export function parseFromHash(
     },
     selectedAreaId: plek ?? fallback.selectedAreaId,
     darkMode,
+    plainLanguage,
   };
 }

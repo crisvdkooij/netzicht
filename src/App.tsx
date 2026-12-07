@@ -1,284 +1,272 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ALL_LINES,
-  ALL_NODES,
-  GRID_UPGRADE_PROJECTS,
-  NODE_BY_ID,
-  PERSONAS,
-  REGION_BOOKMARKS,
-  type RegionBookmark,
-} from './data';
-import { computeAllNodeStates, MAX_YEAR, MIN_YEAR } from './engine/capacityEngine';
-import type {
-  ConnectionCheckInput,
-  Direction,
-  GridUpgradeProject,
-  PersonaId,
-} from './types/grid';
-import { CapacityMap } from './components/CapacityMap';
-import { ControlPanel, type FilterState, type LayerToggles } from './components/ControlPanel';
-import { InspectorDrawer } from './components/InspectorDrawer';
-import { TimelineBar } from './components/TimelineBar';
+import { PERSONA_META } from './data/meta';
+import { AREA_BY_ID, KOPPELSTATIONS, SERVICE_AREAS } from './data/nlGridData';
+import { evaluateAllAreas, MAX_YEAR, MIN_YEAR } from './engine/gridEngine';
+import { downloadLocationReport } from './engine/reportExport';
+import { parseFromHash, serializeToHash } from './engine/urlState';
+import type { AreaEvaluation, PersonaId, UserQueryState } from './types/vnext';
+import { HybridMap, type CameraTarget } from './components/HybridMap';
+import { LeftSidebar, type MapOverlayFlags } from './components/LeftSidebar';
+import { RightPanel } from './components/RightPanel';
+import { TimelineDock } from './components/TimelineDock';
 import { TopBar } from './components/TopBar';
 
-const DEFAULT_FILTERS: FilterState = {
-  statuses: {
-    available: true,
-    limited: true,
-    peak_flex: true,
-    investigation: true,
-    congested: true,
-  },
-  operator: 'ALL',
-  cascadingOnly: false,
+const DEFAULT_QUERY: UserQueryState = {
+  persona: 'bedrijf',
+  direction: 'afname',
+  powerMw: 2.0,
+  includeFlex: false,
+  selectedContract: 'tdtr',
+  thuisOption: 'warmtepomp',
+  opwekAsset: 'zonnepark',
+  regioTarget: 'bedrijventerrein',
+  expertConnectionLink: 'ms',
+  focusTier: 'chain',
+  colorMode: 'status',
+  year: MIN_YEAR,
+  delayYears: 0,
+  season: 'winter',
+  selectedHour: null,
 };
 
 export default function App() {
-  const [activePersona, setActivePersona] = useState<PersonaId>('bedrijf');
-  const [direction, setDirection] = useState<Direction>(PERSONAS.bedrijf.defaultDirection);
-  const [year, setYear] = useState<number>(MIN_YEAR);
-  const [isPlaying, setIsPlaying] = useState<boolean>(false);
-  const [darkMode, setDarkMode] = useState<boolean>(false);
-
-  const [panelCollapsed, setPanelCollapsed] = useState<boolean>(false);
-  const [panelTab, setPanelTab] = useState<'layers' | 'check' | 'filters'>('layers');
-
-  const [layers, setLayers] = useState<LayerToggles>({
-    levels: { ...PERSONAS.bedrijf.defaultLevels },
-    ...PERSONAS.bedrijf.defaultOverlays,
-  });
-
-  const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
-
-  const [connectionCheck, setConnectionCheck] = useState<ConnectionCheckInput>({
-    enabled: false,
-    direction: PERSONAS.bedrijf.defaultDirection,
-    powerMw: PERSONAS.bedrijf.defaultPowerMw,
-    profile: PERSONAS.bedrijf.defaultConnectionProfile,
-    contractType: PERSONAS.bedrijf.defaultContractType,
-  });
-
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>('ls-utr-merwede');
-  const [activeRegion, setActiveRegion] = useState<RegionBookmark['id']>('nl');
-  const [cameraCommand, setCameraCommand] = useState<{
-    center: [number, number];
-    zoom: number;
-    nonce: number;
-  } | null>(null);
-
-  // Sync direction inside connectionCheck
-  const handleDirectionChange = useCallback((nextDir: Direction) => {
-    setDirection(nextDir);
-    setConnectionCheck((prev) => ({
-      ...prev,
-      direction: nextDir,
-      contractType:
-        nextDir === 'afname' && prev.contractType === 'cable_pooling'
-          ? 'tdtr'
-          : prev.contractType,
-    }));
-  }, []);
-
-  // Switch persona preset: adapts direction, layers, overlays, and flexcheck defaults
-  const handleSelectPersona = useCallback((id: PersonaId) => {
-    const preset = PERSONAS[id];
-    setActivePersona(id);
-    setDirection(preset.defaultDirection);
-    setLayers({
-      levels: { ...preset.defaultLevels },
-      ...preset.defaultOverlays,
-    });
-    setFilters(DEFAULT_FILTERS);
-    setConnectionCheck((prev) => ({
-      ...prev,
-      direction: preset.defaultDirection,
-      powerMw: preset.defaultPowerMw,
-      profile: preset.defaultConnectionProfile,
-      contractType: preset.defaultContractType,
-    }));
-    if (preset.openCheckTabByDefault) {
-      setPanelTab('check');
-    } else {
-      setPanelTab('layers');
-    }
-
-    // Kies een passend voorbeeldstation & regio voor het verhaal van de persona
-    if (id === 'thuis') {
-      setSelectedNodeId('ls-utr-overvecht-noord');
-      setActiveRegion('utrecht');
-      setCameraCommand({ center: [52.104, 5.106], zoom: 12, nonce: Date.now() });
-    } else if (id === 'opwek') {
-      setSelectedNodeId('ms-flv-zeewolde');
-      const flv = REGION_BOOKMARKS.find((b) => b.id === 'flevoland')!;
-      setActiveRegion('flevoland');
-      setCameraCommand({ center: flv.center, zoom: flv.zoom, nonce: Date.now() });
-    } else if (id === 'gemeente') {
-      setSelectedNodeId('ls-utr-merwede');
-      const utr = REGION_BOOKMARKS.find((b) => b.id === 'utrecht')!;
-      setActiveRegion('utrecht');
-      setCameraCommand({ center: utr.center, zoom: utr.zoom, nonce: Date.now() });
-    } else if (id === 'bedrijf') {
-      setSelectedNodeId('ls-ehv-gdc-hub');
-      const ehv = REGION_BOOKMARKS.find((b) => b.id === 'brainport')!;
-      setActiveRegion('brainport');
-      setCameraCommand({ center: ehv.center, zoom: ehv.zoom, nonce: Date.now() });
-    } else {
-      setSelectedNodeId('hs-breukelen');
-      const nl = REGION_BOOKMARKS.find((b) => b.id === 'nl')!;
-      setActiveRegion('nl');
-      setCameraCommand({ center: nl.center, zoom: nl.zoom, nonce: Date.now() });
-    }
-  }, []);
-
-  // Timeline animation loop
-  useEffect(() => {
-    if (!isPlaying) return;
-    const timer = window.setInterval(() => {
-      setYear((prev) => {
-        if (prev >= MAX_YEAR) {
-          setIsPlaying(false);
-          return MIN_YEAR;
-        }
-        return prev + 1;
-      });
-    }, 1350);
-    return () => window.clearInterval(timer);
-  }, [isPlaying]);
-
-  // Compute all projected & cascaded node states
-  const allStates = useMemo(
-    () => computeAllNodeStates(ALL_NODES, year, direction, GRID_UPGRADE_PROJECTS),
-    [year, direction],
+  const initial = useMemo(
+    () =>
+      parseFromHash(window.location.hash, {
+        query: DEFAULT_QUERY,
+        selectedAreaId: 'utr-merwede',
+        darkMode: false,
+      }),
+    [],
   );
 
-  const selectedState = selectedNodeId ? allStates[selectedNodeId] ?? null : null;
+  const [query, setQuery] = useState<UserQueryState>(initial.query);
+  const [selectedAreaId, setSelectedAreaId] = useState<string | null>(initial.selectedAreaId);
+  const [darkMode, setDarkMode] = useState<boolean>(initial.darkMode);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
+  const [copiedLink, setCopiedLink] = useState<boolean>(false);
 
-  const handleSelectRegion = useCallback((bm: RegionBookmark) => {
-    setActiveRegion(bm.id);
-    setCameraCommand({ center: bm.center, zoom: bm.zoom, nonce: Date.now() });
-    if (bm.id !== 'nl') {
-      // Zorg dat LS & MS zichtbaar zijn bij inzoomen op deep-dive regio
-      setLayers((prev) => ({
-        ...prev,
-        levels: { ...prev.levels, MS: true, LS: true },
+  const [isPlayingYears, setIsPlayingYears] = useState<boolean>(false);
+  const [isPlayingHours, setIsPlayingHours] = useState<boolean>(false);
+  const [cameraTarget, setCameraTarget] = useState<CameraTarget | null>(null);
+
+  const [overlays, setOverlays] = useState<MapOverlayFlags>({
+    hvLines: true,
+    koppelStations: true,
+    cascadingHatch: true,
+    upgrades: true,
+    queueBubbles: false,
+    placeNames: true,
+    colorblindPatterns: false,
+  });
+
+  // Synchroniseer volledige state naar deelbare URL-hash
+  useEffect(() => {
+    const nextHash = serializeToHash({ query, selectedAreaId, darkMode });
+    if (window.location.hash !== nextHash) {
+      window.history.replaceState(null, '', nextHash);
+    }
+  }, [query, selectedAreaId, darkMode]);
+
+  // Jaar-animatie (2026..2035)
+  useEffect(() => {
+    if (!isPlayingYears) return;
+    const id = window.setInterval(() => {
+      setQuery((prev) => {
+        if (prev.year >= MAX_YEAR) {
+          setIsPlayingYears(false);
+          return { ...prev, year: MIN_YEAR };
+        }
+        return { ...prev, year: prev.year + 1 };
+      });
+    }, 1250);
+    return () => window.clearInterval(id);
+  }, [isPlayingYears]);
+
+  // 24-uurs animatie (00:00..23:00)
+  useEffect(() => {
+    if (!isPlayingHours) return;
+    const id = window.setInterval(() => {
+      setQuery((prev) => {
+        const nextHour = prev.selectedHour === null ? 0 : (prev.selectedHour + 1) % 24;
+        return { ...prev, selectedHour: nextHour };
+      });
+    }, 550);
+    return () => window.clearInterval(id);
+  }, [isPlayingHours]);
+
+  const handlePatchQuery = useCallback((patch: Partial<UserQueryState>) => {
+    setQuery((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleSelectPersona = useCallback((persona: PersonaId) => {
+    setIsPlayingHours(false);
+    const meta = PERSONA_META[persona];
+    setQuery((prev) => ({
+      ...prev,
+      persona,
+      direction: meta.defaultDirection,
+      focusTier: meta.defaultFocusTier,
+      colorMode: meta.defaultColorMode,
+      season: persona === 'opwek' ? 'summer' : 'winter',
+      selectedHour: meta.defaultColorMode === 'hourly_load' ? 18 : null,
+      powerMw:
+        persona === 'thuis'
+          ? 0.004
+          : persona === 'opwek'
+            ? 15
+            : persona === 'bedrijf'
+              ? 2.0
+              : prev.powerMw,
+    }));
+
+    // Pas standaard kaartlagen aan op de gekozen persona
+    if (persona === 'thuis') {
+      setOverlays((o) => ({
+        ...o,
+        hvLines: false,
+        koppelStations: false,
+        queueBubbles: false,
+        upgrades: false,
       }));
-      if (bm.id === 'utrecht') setSelectedNodeId('ls-utr-merwede');
-      if (bm.id === 'brainport') setSelectedNodeId('ls-ehv-flightforum-hub');
-      if (bm.id === 'flevoland') setSelectedNodeId('ls-flv-zeewolde-cluster');
+      setSelectedAreaId('utr-merwede');
+    } else if (persona === 'regio') {
+      setOverlays((o) => ({
+        ...o,
+        hvLines: false,
+        koppelStations: false,
+        queueBubbles: true,
+        upgrades: true,
+      }));
+      setSelectedAreaId('utr-amersfoort');
+    } else if (persona === 'opwek') {
+      setOverlays((o) => ({ ...o, hvLines: true, koppelStations: true, upgrades: true }));
+      setSelectedAreaId('flv-zeewolde');
+    } else if (persona === 'bedrijf') {
+      setOverlays((o) => ({ ...o, hvLines: true, koppelStations: true, queueBubbles: false }));
+      setSelectedAreaId('brb-eindhoven-noord');
+    } else {
+      setOverlays((o) => ({ ...o, hvLines: true, koppelStations: true, upgrades: true }));
     }
   }, []);
 
-  const handleSelectNode = useCallback((nodeId: string, flyTo = false) => {
-    setSelectedNodeId(nodeId);
-    const node = NODE_BY_ID[nodeId];
-    if (!node) return;
-    // Zorg dat het netvlak van de aangeklikte node ook aan staat
-    setLayers((prev) =>
-      prev.levels[node.level]
-        ? prev
-        : { ...prev, levels: { ...prev.levels, [node.level]: true } },
-    );
-    if (flyTo) {
-      const targetZoom =
-        node.level === 'LS' ? 13 : node.level === 'MS' ? 11 : node.level === 'TS' ? 10 : 9;
-      setCameraCommand({ center: node.coords, zoom: targetZoom, nonce: Date.now() });
+  const handleSelectArea = useCallback((areaId: string, flyTo = false) => {
+    setSelectedAreaId(areaId);
+    const area = AREA_BY_ID[areaId];
+    if (flyTo && area) {
+      setCameraTarget({ center: area.coords, zoom: 11, nonce: Date.now() });
     }
   }, []);
 
-  const handleFlyToNode = useCallback((nodeId: string) => {
-    const node = NODE_BY_ID[nodeId];
-    if (!node) return;
-    const targetZoom =
-      node.level === 'LS' ? 13 : node.level === 'MS' ? 12 : node.level === 'TS' ? 10 : 9;
-    setCameraCommand({ center: node.coords, zoom: targetZoom, nonce: Date.now() });
+  const handleCopyShareLink = useCallback(() => {
+    const fullUrl = window.location.href;
+    navigator.clipboard?.writeText(fullUrl).catch(() => {});
+    setCopiedLink(true);
+    window.setTimeout(() => setCopiedLink(false), 2000);
   }, []);
 
-  const handleFocusUpgrade = useCallback((upg: GridUpgradeProject) => {
-    setCameraCommand({ center: upg.coords, zoom: 11, nonce: Date.now() });
-    const primary = upg.targetNodeIds[0];
-    if (primary) setSelectedNodeId(primary);
-  }, []);
+  const evaluations = useMemo(() => evaluateAllAreas(query), [query]);
+  const selectedEval = selectedAreaId ? evaluations[selectedAreaId] ?? null : null;
+
+  // Tel opgeleverde uitbreidingen (incl. vertraging)
+  const { upgradesCompletedCount, totalUpgradesCount } = useMemo(() => {
+    const allYears: number[] = [];
+    for (const kp of KOPPELSTATIONS) {
+      if (kp.ehsUpgradeYear) allYears.push(kp.ehsUpgradeYear + query.delayYears);
+    }
+    for (const area of SERVICE_AREAS) {
+      if (area.upgrade) allYears.push(area.upgrade.year + query.delayYears);
+    }
+    return {
+      totalUpgradesCount: allYears.length,
+      upgradesCompletedCount: allYears.filter((y) => y <= query.year).length,
+    };
+  }, [query.year, query.delayYears]);
+
+  const handleDownloadReport = useCallback(
+    (ev: AreaEvaluation) => {
+      downloadLocationReport(ev, query, window.location.href);
+    },
+    [query],
+  );
 
   return (
-    <div className={`flex h-screen w-screen flex-col overflow-hidden ${darkMode ? 'dark bg-slate-950' : 'bg-slate-100'}`}>
+    <div
+      className={`flex h-screen w-screen flex-col overflow-hidden ${
+        darkMode ? 'dark bg-slate-950' : 'bg-slate-100'
+      }`}
+    >
       <TopBar
-        activePersona={activePersona}
+        persona={query.persona}
         onSelectPersona={handleSelectPersona}
-        direction={direction}
-        onChangeDirection={handleDirectionChange}
-        activeRegion={activeRegion}
-        onSelectRegion={handleSelectRegion}
+        onSelectArea={handleSelectArea}
+        onCopyShareLink={handleCopyShareLink}
+        copiedLink={copiedLink}
         darkMode={darkMode}
         onToggleDarkMode={() => setDarkMode((d) => !d)}
       />
 
       <main className="relative flex flex-1 min-h-0 overflow-hidden">
-        {/* Left Control Panel */}
-        <ControlPanel
-          collapsed={panelCollapsed}
-          onToggleCollapsed={() => setPanelCollapsed((c) => !c)}
-          activeTab={panelTab}
-          onChangeTab={setPanelTab}
-          activePersona={activePersona}
-          direction={direction}
-          year={year}
-          allStates={allStates}
-          layers={layers}
-          onChangeLayers={setLayers}
-          filters={filters}
-          onChangeFilters={setFilters}
-          connectionCheck={connectionCheck}
-          onChangeConnectionCheck={setConnectionCheck}
-          onSelectNode={handleSelectNode}
+        <LeftSidebar
+          collapsed={sidebarCollapsed}
+          onToggleCollapsed={() => setSidebarCollapsed((c) => !c)}
+          query={query}
+          onChangeQuery={handlePatchQuery}
+          evaluations={evaluations}
+          overlays={overlays}
+          onChangeOverlays={setOverlays}
           darkMode={darkMode}
         />
 
-        {/* Center Interactive Map + Floating Timeline */}
         <div className="relative flex flex-1 min-w-0">
-          <CapacityMap
-            allStates={allStates}
-            lines={ALL_LINES}
-            year={year}
-            activePersona={activePersona}
-            selectedNodeId={selectedNodeId}
-            onSelectNode={handleSelectNode}
-            layers={layers}
-            filters={filters}
-            connectionCheck={connectionCheck}
-            onDisableConnectionCheck={() =>
-              setConnectionCheck((prev) => ({ ...prev, enabled: false }))
-            }
-            cameraCommand={cameraCommand}
-            onSelectRegion={handleSelectRegion}
+          <HybridMap
+            evaluations={evaluations}
+            query={query}
+            overlays={overlays}
+            selectedAreaId={selectedAreaId}
+            onSelectArea={handleSelectArea}
+            cameraTarget={cameraTarget}
             darkMode={darkMode}
           />
 
-          {/* Floating Bottom Timeline */}
-          <div className="pointer-events-none absolute right-4 bottom-3 left-4 z-[400] flex justify-center">
-            <TimelineBar
-              year={year}
-              onChangeYear={(y) => {
-                setIsPlaying(false);
-                setYear(y);
-              }}
-              isPlaying={isPlaying}
-              onTogglePlay={() => setIsPlaying((p) => !p)}
-              upgrades={GRID_UPGRADE_PROJECTS}
-              onFocusUpgrade={handleFocusUpgrade}
-              darkMode={darkMode}
-            />
-          </div>
+          <TimelineDock
+            year={query.year}
+            onChangeYear={(y) => {
+              setIsPlayingYears(false);
+              handlePatchQuery({ year: y });
+            }}
+            isPlayingYears={isPlayingYears}
+            onTogglePlayYears={() => setIsPlayingYears((p) => !p)}
+            delayYears={query.delayYears}
+            onChangeDelay={(d) => handlePatchQuery({ delayYears: d })}
+            colorMode={query.colorMode}
+            selectedHour={query.selectedHour}
+            onChangeHour={(h) => {
+              setIsPlayingHours(false);
+              handlePatchQuery({ selectedHour: h });
+            }}
+            isPlayingHours={isPlayingHours}
+            onTogglePlayHours={() => setIsPlayingHours((p) => !p)}
+            season={query.season}
+            onChangeSeason={(s) => handlePatchQuery({ season: s })}
+            upgradesCompletedCount={upgradesCompletedCount}
+            totalUpgradesCount={totalUpgradesCount}
+            darkMode={darkMode}
+          />
         </div>
 
-        {/* Right Station / Chain Inspector Drawer */}
-        <InspectorDrawer
-          state={selectedState}
-          allStates={allStates}
-          activePersona={activePersona}
-          connectionCheck={connectionCheck}
-          onSelectNode={handleSelectNode}
-          onClose={() => setSelectedNodeId(null)}
-          onFlyToNode={handleFlyToNode}
+        <RightPanel
+          selectedEval={selectedEval}
+          evaluations={evaluations}
+          query={query}
+          onSelectArea={handleSelectArea}
+          onCloseArea={() => setSelectedAreaId(null)}
+          onChangeYear={(y) => {
+            setIsPlayingYears(false);
+            handlePatchQuery({ year: y });
+          }}
+          onChangeSeason={(s) => handlePatchQuery({ season: s })}
+          onDownloadReport={handleDownloadReport}
           darkMode={darkMode}
         />
       </main>

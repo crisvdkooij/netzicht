@@ -85,4 +85,28 @@ describe('capacityEngine', () => {
     expect(vast.feasibility).toBe('wachtrij');
     expect(cablePooling.feasibility).toBe('met_flex');
   });
+
+  it('beoordeelt kleinverbruik (Thuis/MKB <= 3x80A) primair op de lokale LS-wijktrafo', () => {
+    const states2026 = computeAllNodeStates(ALL_NODES, 2026, 'afname', GRID_UPGRADE_PROJECTS);
+    // Merwedekanaalzone: HS is vol, maar lokale LS-trafo is 57.9% groen -> kleinverbruik direct mogelijk
+    const merwedeEvals = evaluateConnectionOptions(states2026['ls-utr-merwede'], {
+      enabled: true,
+      direction: 'afname',
+      powerMw: 0.035,
+      profile: 'thuis_kleinzakelijk',
+      contractType: 'vast',
+    });
+    expect(merwedeEvals.find((e) => e.type === 'vast')!.feasibility).toBe('direct');
+
+    // Overvecht-Noord: lokale LS-trafo zelf is 111.8% vol -> kleinverbruik op wachtrij tot 2027, batterij helpt
+    const overvechtEvals = evaluateConnectionOptions(states2026['ls-utr-overvecht-noord'], {
+      enabled: true,
+      direction: 'afname',
+      powerMw: 0.035,
+      profile: 'thuis_kleinzakelijk',
+      contractType: 'vast',
+    });
+    expect(overvechtEvals.find((e) => e.type === 'vast')!.feasibility).toBe('wachtrij');
+    expect(overvechtEvals.find((e) => e.type === 'batterij_combi')!.feasibility).toBe('met_flex');
+  });
 });

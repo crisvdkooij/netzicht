@@ -9,7 +9,7 @@ export type CapacityStatus =
   | 'investigation'
   | 'congested';
 
-export type PersonaId = 'bedrijf' | 'opwek' | 'gemeente' | 'netbeheerder';
+export type PersonaId = 'thuis' | 'bedrijf' | 'opwek' | 'gemeente' | 'netbeheerder';
 
 export type DeepDiveRegionId = 'utrecht' | 'brainport' | 'flevoland';
 
@@ -23,6 +23,7 @@ export type GridOperator =
   | 'Rendo';
 
 export type LoadProfileType =
+  | 'thuis_kleinzakelijk'
   | 'kantoor_industrie'
   | 'laadplein_logistiek'
   | 'woningbouw'

@@ -74,12 +74,20 @@ const OPERATORS: Array<GridOperator | 'ALL'> = [
 ];
 
 const PROFILE_OPTIONS: Array<{ value: LoadProfileType; label: string }> = [
+  { value: 'thuis_kleinzakelijk', label: 'Thuis / MKB (3×25A – 3×80A)' },
   { value: 'laadplein_logistiek', label: 'Laadplein & Logistiek' },
   { value: 'kantoor_industrie', label: 'Kantoor / Industrie' },
   { value: 'woningbouw', label: 'Woningbouw / Warmtepomp' },
   { value: 'zonnepark', label: 'Zonnepark (Opwek)' },
   { value: 'windpark', label: 'Windpark (Opwek)' },
   { value: 'batterij_opslag', label: 'Batterij-opslag' },
+];
+
+const KLEINVERBRUIK_PRESETS = [
+  { label: '3×25A', kw: 17, mw: 0.017 },
+  { label: '3×35A', kw: 24, mw: 0.024 },
+  { label: '3×50A', kw: 35, mw: 0.035 },
+  { label: '3×80A', kw: 55, mw: 0.055 },
 ];
 
 export function ControlPanel({
@@ -105,6 +113,16 @@ export function ControlPanel({
 
   // Persona-specific live KPI metrics
   const msAndLs = stateList.filter((s) => s.node.level === 'MS' || s.node.level === 'LS');
+  const lsNodes = stateList.filter((s) => s.node.level === 'LS');
+  const lsLocalPressureCount = lsNodes.filter(
+    (s) =>
+      s.local.localStatus === 'congested' ||
+      s.local.localStatus === 'peak_flex' ||
+      s.local.localStatus === 'investigation',
+  ).length;
+  const lsSmartChargeCount = lsNodes.filter((s) => s.local.offPeakFreeHoursWinter >= 8).length;
+  const isSmallConsumerMode =
+    activePersona === 'thuis' || connectionCheck.profile === 'thuis_kleinzakelijk';
   const openOrFlexCount = msAndLs.filter(
     (s) =>
       s.effectiveStatus === 'available' ||
@@ -144,12 +162,16 @@ export function ControlPanel({
   // Top 5 recommended spots / bottlenecks for active persona
   const topSpotlightNodes = [...stateList]
     .filter((s) => {
+      if (activePersona === 'thuis') return s.node.level === 'LS';
       if (activePersona === 'bedrijf') return s.node.level === 'MS' || s.node.level === 'LS';
       if (activePersona === 'opwek') return s.node.level === 'MS' || s.node.level === 'LS';
       if (activePersona === 'gemeente') return Boolean(s.node.plannedHomes) || s.node.level === 'LS';
       return s.node.level === 'HS' || s.node.level === 'TS';
     })
     .sort((a, b) => {
+      if (activePersona === 'thuis') {
+        return b.local.peakLoadPct - a.local.peakLoadPct;
+      }
       if (activePersona === 'bedrijf') {
         return b.local.tdtrAvailableMw - a.local.tdtrAvailableMw;
       }
@@ -225,6 +247,23 @@ export function ControlPanel({
 
         {/* Persona-tailored KPI tiles */}
         <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+          {activePersona === 'thuis' && (
+            <>
+              <KpiMini
+                darkMode={darkMode}
+                label="LS-wijken druk"
+                value={`${lsLocalPressureCount}/${lsNodes.length}`}
+                accent="text-amber-600 dark:text-amber-400"
+              />
+              <KpiMini
+                darkMode={darkMode}
+                label="Slim laden OK"
+                value={`${lsSmartChargeCount}/${lsNodes.length}`}
+                accent="text-emerald-600 dark:text-emerald-400"
+              />
+              <KpiMini darkMode={darkMode} label="Peiljaar" value={`${year}`} accent="text-sky-600 dark:text-sky-400" />
+            </>
+          )}
           {activePersona === 'bedrijf' && (
             <>
               <KpiMini darkMode={darkMode} label="Vrij / Flex" value={`${openOrFlexCount}/${msAndLs.length}`} accent="text-emerald-600 dark:text-emerald-400" />
@@ -419,6 +458,7 @@ export function ControlPanel({
             <div>
               <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 <TrendingUp className="h-3.5 w-3.5 text-sky-500" />
+                {activePersona === 'thuis' && 'Drukste wijktrafo’s (LS 0,4 kV)'}
                 {activePersona === 'bedrijf' && 'Top TDTR-kansen (daluren)'}
                 {activePersona === 'opwek' && 'Top Cable-pooling hotspots'}
                 {activePersona === 'gemeente' && 'Grootste woningbouwlocaties'}
@@ -426,9 +466,11 @@ export function ControlPanel({
               </div>
               <div className="space-y-1.5">
                 {topSpotlightNodes.map((s) => {
-                  const st = STATUS_META[s.effectiveStatus];
+                  const st = STATUS_META[activePersona === 'thuis' ? s.local.localStatus : s.effectiveStatus];
                   const metricText =
-                    activePersona === 'bedrijf'
+                    activePersona === 'thuis'
+                      ? `${s.local.peakLoadPct}% LS`
+                      : activePersona === 'bedrijf'
                       ? `${s.local.tdtrAvailableMw} MW TDTR`
                       : activePersona === 'opwek'
                         ? `Score ${s.local.cablePoolingScore}`
@@ -509,50 +551,100 @@ export function ControlPanel({
               </div>
             </div>
 
-            {/* Power Slider */}
-            <div>
-              <div className="mb-1 flex items-center justify-between text-xs">
-                <label htmlFor="power-slider" className="font-semibold">
-                  Gewenst vermogen ({direction})
-                </label>
-                <span className="rounded bg-sky-500/15 px-2 py-0.5 font-mono-num font-bold text-sky-700 dark:text-sky-300">
-                  {connectionCheck.powerMw} MW
-                </span>
+            {/* Power Slider (kW/Ampère voor Thuis/MKB, MW voor grootverbruik) */}
+            {isSmallConsumerMode ? (
+              <div>
+                <div className="mb-1.5 flex items-center justify-between text-xs">
+                  <span className="font-semibold">Aansluitwaarde ({direction})</span>
+                  <span className="rounded bg-sky-500/15 px-2 py-0.5 font-mono-num font-bold text-sky-700 dark:text-sky-300">
+                    {Math.round(connectionCheck.powerMw * 1000)} kW
+                  </span>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {KLEINVERBRUIK_PRESETS.map((preset) => {
+                    const active = Math.abs(connectionCheck.powerMw - preset.mw) < 0.004;
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() =>
+                          onChangeConnectionCheck({
+                            ...connectionCheck,
+                            enabled: true,
+                            profile: 'thuis_kleinzakelijk',
+                            powerMw: preset.mw,
+                          })
+                        }
+                        className={`rounded-lg border py-1.5 text-center transition-colors cursor-pointer ${
+                          active
+                            ? 'border-sky-500 bg-sky-600 text-white shadow-xs'
+                            : darkMode
+                              ? 'border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700'
+                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="font-mono-num text-[11px] font-bold">{preset.label}</div>
+                        <div className="text-[9px] opacity-80">{preset.kw} kW</div>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className={`mt-1.5 text-[10px] leading-snug ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                  Kleinverbruik (≤ 3×80A) kijkt primair naar de lokale LS-wijktrafo en valt buiten de landelijke HS-wachtrij.
+                </p>
               </div>
-              <input
-                id="power-slider"
-                type="range"
-                min={0.5}
-                max={20}
-                step={0.5}
-                value={connectionCheck.powerMw}
-                onChange={(e) =>
-                  onChangeConnectionCheck({
-                    ...connectionCheck,
-                    powerMw: Number(e.target.value),
-                  })
-                }
-                className="w-full accent-sky-600 cursor-pointer"
-              />
-              <div className="flex justify-between font-mono-num text-[10px] text-slate-400">
-                <span>0.5 MW</span>
-                <span>5 MW</span>
-                <span>10 MW</span>
-                <span>20 MW</span>
+            ) : (
+              <div>
+                <div className="mb-1 flex items-center justify-between text-xs">
+                  <label htmlFor="power-slider" className="font-semibold">
+                    Gewenst vermogen ({direction})
+                  </label>
+                  <span className="rounded bg-sky-500/15 px-2 py-0.5 font-mono-num font-bold text-sky-700 dark:text-sky-300">
+                    {connectionCheck.powerMw} MW
+                  </span>
+                </div>
+                <input
+                  id="power-slider"
+                  type="range"
+                  min={0.5}
+                  max={20}
+                  step={0.5}
+                  value={Math.max(0.5, connectionCheck.powerMw)}
+                  onChange={(e) =>
+                    onChangeConnectionCheck({
+                      ...connectionCheck,
+                      powerMw: Number(e.target.value),
+                    })
+                  }
+                  className="w-full accent-sky-600 cursor-pointer"
+                />
+                <div className="flex justify-between font-mono-num text-[10px] text-slate-400">
+                  <span>0.5 MW</span>
+                  <span>5 MW</span>
+                  <span>10 MW</span>
+                  <span>20 MW</span>
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Load Profile Select */}
             <div>
               <label className="mb-1 block text-xs font-semibold">Type aansluiting / profiel</label>
               <select
                 value={connectionCheck.profile}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const nextProfile = e.target.value as LoadProfileType;
                   onChangeConnectionCheck({
                     ...connectionCheck,
-                    profile: e.target.value as LoadProfileType,
-                  })
-                }
+                    profile: nextProfile,
+                    powerMw:
+                      nextProfile === 'thuis_kleinzakelijk'
+                        ? 0.035
+                        : connectionCheck.powerMw < 0.5
+                          ? 2.5
+                          : connectionCheck.powerMw,
+                  });
+                }}
                 className={`w-full rounded-lg border px-2.5 py-2 text-xs font-medium outline-none focus:border-sky-500 ${
                   darkMode
                     ? 'border-slate-700 bg-slate-900 text-slate-100'

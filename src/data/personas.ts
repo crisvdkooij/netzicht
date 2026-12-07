@@ -1,6 +1,25 @@
 import type { PersonaConfig, PersonaId, DeepDiveRegionId, CapacityStatus, GridLevel } from '../types/grid';
 
 export const PERSONAS: Record<PersonaId, PersonaConfig> = {
+  thuis: {
+    id: 'thuis',
+    label: 'Thuis & Kleinzakelijk',
+    shortLabel: 'Thuis / MKB',
+    tagline: 'Check je wijktrafo (0,4 kV), risico op avondpiek of zonnepaneel-uitval en verzwaring tot 3×80A.',
+    defaultDirection: 'afname',
+    defaultLevels: { HS: false, TS: false, MS: true, LS: true },
+    defaultOverlays: {
+      lines: false,
+      cascadingHatch: true,
+      upgrades: true,
+      contextItems: true,
+    },
+    highlightedContextTypes: ['woningbouw', 'batterij'],
+    defaultConnectionProfile: 'thuis_kleinzakelijk',
+    defaultContractType: 'vast',
+    defaultPowerMw: 0.035,
+    openCheckTabByDefault: false,
+  },
   bedrijf: {
     id: 'bedrijf',
     label: 'Bedrijf & Grootverbruiker',
@@ -79,7 +98,7 @@ export const PERSONAS: Record<PersonaId, PersonaConfig> = {
   },
 };
 
-export const PERSONA_ORDER: PersonaId[] = ['bedrijf', 'opwek', 'gemeente', 'netbeheerder'];
+export const PERSONA_ORDER: PersonaId[] = ['thuis', 'bedrijf', 'opwek', 'gemeente', 'netbeheerder'];
 
 export const STATUS_META: Record<
   CapacityStatus,

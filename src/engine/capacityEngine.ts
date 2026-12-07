@@ -275,52 +275,68 @@ export function evaluateConnectionOptions(
   const { powerMw, direction, profile } = input;
   const { local, bottleneckMetrics, effectiveStatus, bottleneckNode } = state;
 
-  // Effectief beschikbare vaste ruimte is het minimum langs de keten
-  const chainAvailableMva = Math.min(
-    ...state.ancestorChain.map((item) => item.metrics.availableMva),
-  );
-  const chainTdtrMw = Math.min(
-    ...state.ancestorChain.map((item) => item.metrics.tdtrAvailableMw),
-  );
+  // Kleinverbruik (<= 3x80A / <= 0.06 MW) wordt primair beoordeeld op het lokale LS/MS-netvlak
+  // (in Nederland vallen kleinverbruikers niet onder de HS-grootverbruik wachtrij zolang de wijktrafo ruimte heeft)
+  const isSmallConsumer = profile === 'thuis_kleinzakelijk' && powerMw <= 0.06;
+
+  // Effectief beschikbare vaste ruimte is het minimum langs de keten (of lokaal voor kleinverbruik)
+  const chainAvailableMva = isSmallConsumer
+    ? local.availableMva
+    : Math.min(...state.ancestorChain.map((item) => item.metrics.availableMva));
+  const chainTdtrMw = isSmallConsumer
+    ? local.tdtrAvailableMw
+    : Math.min(...state.ancestorChain.map((item) => item.metrics.tdtrAvailableMw));
   const freeHours =
     direction === 'afname'
-      ? Math.min(local.offPeakFreeHoursWinter, bottleneckMetrics.offPeakFreeHoursWinter)
-      : Math.min(
-          local.offPeakFreeHoursSummer,
-          bottleneckMetrics.offPeakFreeHoursSummer,
-        );
+      ? isSmallConsumer
+        ? local.offPeakFreeHoursWinter
+        : Math.min(local.offPeakFreeHoursWinter, bottleneckMetrics.offPeakFreeHoursWinter)
+      : isSmallConsumer
+        ? local.offPeakFreeHoursSummer
+        : Math.min(local.offPeakFreeHoursSummer, bottleneckMetrics.offPeakFreeHoursSummer);
+
+  const relevantStatus = isSmallConsumer ? local.localStatus : effectiveStatus;
+  const relevantBottleneckNode = isSmallConsumer ? state.node : bottleneckNode;
+  const relevantBottleneckMetrics = isSmallConsumer ? local : bottleneckMetrics;
 
   const baseWaitYears =
-    effectiveStatus === 'available'
+    relevantStatus === 'available'
       ? 0
-      : effectiveStatus === 'limited'
+      : relevantStatus === 'limited'
         ? chainAvailableMva >= powerMw
           ? 0
           : 1.5
         : Math.max(
             1,
-            (bottleneckMetrics.expectedResolutionYear ?? local.year + 4) - local.year,
+            (relevantBottleneckMetrics.expectedResolutionYear ?? local.year + 3) - local.year,
           );
 
-  // 1. Vast contract (Firm ATO)
+  const powerLabel =
+    powerMw < 0.5 ? `${Math.round(powerMw * 1000)} kW` : `${powerMw} MW`;
+
+  // 1. Vast contract (Firm ATO / Kleinverbruik aansluiting)
   const vastDirect =
-    (effectiveStatus === 'available' || effectiveStatus === 'limited') &&
+    (relevantStatus === 'available' || relevantStatus === 'limited') &&
     chainAvailableMva >= powerMw;
   const vastEval: ContractOptionEvaluation = {
     type: 'vast',
-    label: 'Vast transportrecht (ATO)',
+    label: isSmallConsumer ? 'Standaard aansluiting (≤ 3×80A)' : 'Vast transportrecht (ATO)',
     feasibility: vastDirect ? 'direct' : 'wachtrij',
     availableMw: Number(chainAvailableMva.toFixed(1)),
     estimatedWaitYears: vastDirect ? 0 : baseWaitYears,
     timeSavedYears: 0,
     summary: vastDirect
-      ? `Direct aansluitbaar: ${chainAvailableMva.toFixed(1)} MVA vaste ruimte beschikbaar langs de hele keten.`
-      : `Geen vaste ruimte (${bottleneckNode.name} op ${bottleneckMetrics.peakLoadPct}%). Wachtrij ca. ${baseWaitYears} jaar.`,
+      ? isSmallConsumer
+        ? `Direct aansluitbaar op de lokale ${state.node.level}-trafo (${local.peakLoadPct}% bezet) — kleinverbruik ≤ 3×80A valt buiten de HS-wachtrij.`
+        : `Direct aansluitbaar: ${chainAvailableMva.toFixed(1)} MVA vaste ruimte beschikbaar langs de hele keten.`
+      : `Lokale/keten-capaciteit vol (${relevantBottleneckNode.name} op ${relevantBottleneckMetrics.peakLoadPct}%). Verwachte wachttijd ca. ${baseWaitYears} jaar.`,
   };
 
-  // 2. TDTR (Tijdsblokgebonden transportrecht)
+  // 2. TDTR (Tijdsblokgebonden / Slim laden & dynamisch tarief)
   const profileTdtrBoost =
-    profile === 'laadplein_logistiek' || profile === 'batterij_opslag'
+    profile === 'laadplein_logistiek' ||
+    profile === 'batterij_opslag' ||
+    profile === 'thuis_kleinzakelijk'
       ? 1.15
       : profile === 'zonnepark'
         ? 0.85
@@ -330,12 +346,12 @@ export function evaluateConnectionOptions(
     vastDirect ||
     (freeHours >= 7 &&
       tdtrEffectiveMw >= powerMw &&
-      effectiveStatus !== 'congested');
+      relevantStatus !== 'congested');
   const tdtrLimitedPossible =
     !tdtrFeasible &&
     freeHours >= 5 &&
     tdtrEffectiveMw >= powerMw * 0.7 &&
-    effectiveStatus === 'congested';
+    relevantStatus === 'congested';
   const tdtrWait = vastDirect
     ? 0
     : tdtrFeasible
@@ -346,64 +362,66 @@ export function evaluateConnectionOptions(
 
   const tdtrEval: ContractOptionEvaluation = {
     type: 'tdtr',
-    label: 'TDTR (Tijdsblokgebonden)',
+    label: isSmallConsumer ? 'Slim laden / Dynamisch (Daluren)' : 'TDTR (Tijdsblokgebonden)',
     feasibility: vastDirect ? 'direct' : tdtrFeasible ? 'met_flex' : 'wachtrij',
     availableMw: tdtrEffectiveMw,
     estimatedWaitYears: tdtrWait,
     timeSavedYears: Number(Math.max(0, baseWaitYears - tdtrWait).toFixed(1)),
     summary: vastDirect
-      ? 'Niet nodig — vast contract past al direct.'
+      ? 'Niet vereist — standaard aansluiting past al direct (wel financieel slim buiten piekuren).'
       : tdtrFeasible
         ? `Haalbaar buiten piekuren (${freeHours}u/dag vrij, ~${tdtrEffectiveMw} MW ruimte). Bespaart ~${Math.max(0, baseWaitYears - tdtrWait).toFixed(1)} jaar.`
-        : `Onvoldoende daluren (${freeHours}u/dag) of te kleine TDTR-ruimte (${tdtrEffectiveMw} MW) voor ${powerMw} MW.`,
+        : `Onvoldoende daluren (${freeHours}u/dag) of te kleine daluurruimte (${tdtrEffectiveMw} MW) voor ${powerLabel}.`,
   };
 
   // 3. Non-firm ATO (Afregelbaar tijdens piekuren)
   const nonFirmCapacity = Number(
     (
       chainAvailableMva +
-      Math.min(local.firmCapacityMva * 0.25, bottleneckMetrics.firmCapacityMva * 0.14) *
-        (effectiveStatus === 'congested' ? 0.35 : 0.95)
+      Math.min(local.firmCapacityMva * 0.25, relevantBottleneckMetrics.firmCapacityMva * 0.14) *
+        (relevantStatus === 'congested' ? 0.35 : 0.95)
     ).toFixed(1),
   );
   const nonFirmFeasible =
     vastDirect ||
-    (effectiveStatus !== 'congested' && nonFirmCapacity >= powerMw) ||
-    (effectiveStatus === 'congested' && freeHours >= 4 && nonFirmCapacity >= powerMw * 1.1);
+    (relevantStatus !== 'congested' && nonFirmCapacity >= powerMw) ||
+    (relevantStatus === 'congested' && freeHours >= 4 && nonFirmCapacity >= powerMw * 1.1);
   const nonFirmWait = vastDirect ? 0 : nonFirmFeasible ? 0.5 : baseWaitYears;
 
   const nonFirmEval: ContractOptionEvaluation = {
     type: 'non_firm_ato',
-    label: 'Non-firm ATO (85% uren)',
+    label: isSmallConsumer ? 'Netbewust / Vermogenssturing (HEMS)' : 'Non-firm ATO (85% uren)',
     feasibility: vastDirect ? 'direct' : nonFirmFeasible ? 'met_flex' : 'wachtrij',
     availableMw: nonFirmCapacity,
     estimatedWaitYears: nonFirmWait,
     timeSavedYears: Number(Math.max(0, baseWaitYears - nonFirmWait).toFixed(1)),
     summary: vastDirect
-      ? 'Vast contract is al beschikbaar zonder afregeling.'
+      ? 'Standaard aansluiting is al beschikbaar zonder afregeling.'
       : nonFirmFeasible
-        ? `Mogelijk met piek-afregeling (ca. 5–12% uren/jaar). Direct inpasbaar tot ~${nonFirmCapacity} MW.`
-        : `Te structurele overbelasting op ${bottleneckNode.name} voor non-firm ATO op ${powerMw} MW.`,
+        ? `Mogelijk met automatische piek-begrenzing (ca. 5–12% uren/jaar). Direct inpasbaar tot ~${nonFirmCapacity} MW.`
+        : `Te structurele overbelasting op ${relevantBottleneckNode.name} voor afregelbare aansluiting op ${powerLabel}.`,
   };
 
   // 4. Met Batterij-peakshaving (verlaagt netpiek met 55%)
-  const netPeakNeeded = Number((powerMw * 0.45).toFixed(1));
+  const netPeakNeeded = Number((powerMw * 0.45).toFixed(3));
   const batteryAvailable = Number(
     (
       chainAvailableMva +
-      (local.batterySuitabilityScore >= 80 ? Math.max(tdtrEffectiveMw * 0.65, local.firmCapacityMva * 0.12) : tdtrEffectiveMw * 0.35)
+      (local.batterySuitabilityScore >= 80
+        ? Math.max(tdtrEffectiveMw * 0.65, local.firmCapacityMva * 0.12)
+        : tdtrEffectiveMw * 0.35)
     ).toFixed(1),
   );
   const batteryFeasible =
     vastDirect ||
     (local.batterySuitabilityScore >= 75 &&
       batteryAvailable >= netPeakNeeded &&
-      (effectiveStatus !== 'congested' || freeHours >= 5 || local.batterySuitabilityScore >= 88));
+      (relevantStatus !== 'congested' || freeHours >= 5 || local.batterySuitabilityScore >= 86));
   const batteryWait = vastDirect ? 0 : batteryFeasible ? 0.5 : Math.max(1, baseWaitYears - 1);
 
   const batteryEval: ContractOptionEvaluation = {
     type: 'batterij_combi',
-    label: 'Aansluiting + Batterij (Peakshaving)',
+    label: isSmallConsumer ? 'Thuis- / MKB-batterij (Peakshaving)' : 'Aansluiting + Batterij (Peakshaving)',
     feasibility: vastDirect ? 'direct' : batteryFeasible ? 'met_flex' : 'wachtrij',
     availableMw: batteryAvailable,
     estimatedWaitYears: batteryWait,
@@ -411,8 +429,8 @@ export function evaluateConnectionOptions(
     summary: vastDirect
       ? 'Direct aansluitbaar zonder batterijbuffer.'
       : batteryFeasible
-        ? `Peakshaving verlaagt netpiek naar ~${netPeakNeeded} MW (batterijscore ${local.batterySuitabilityScore}/100). Versnelt realisatie aanzienlijk.`
-        : `Batterij helpt, maar netto capaciteitstekort op ${bottleneckNode.name} blijft te groot voor ${powerMw} MW.`,
+        ? `Peakshaving vlakt de piekvraag af met ~55% (batterijscore ${local.batterySuitabilityScore}/100) en voorkomt wijktrafo-overbelasting.`
+        : `Batterij helpt, maar netto capaciteitstekort op ${relevantBottleneckNode.name} blijft te groot voor ${powerLabel}.`,
   };
 
   const options: ContractOptionEvaluation[] = [vastEval, tdtrEval, nonFirmEval, batteryEval];

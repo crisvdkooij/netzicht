@@ -212,7 +212,7 @@ export function CapacityMap({
                   : ev.feasibility === 'met_flex'
                     ? '⚡ Mogelijk met flex'
                     : `⏳ Wachtrij (~${ev.estimatedWaitYears}j)`;
-              return `<div style="margin-top:4px;padding-top:4px;border-top:1px solid rgba(148,163,184,0.25);font-weight:600;color:#38bdf8">${CONTRACT_LABELS[connectionCheck.contractType]} (${connectionCheck.powerMw} MW): ${lbl}</div>`;
+              return `<div style="margin-top:4px;padding-top:4px;border-top:1px solid rgba(148,163,184,0.25);font-weight:600;color:#38bdf8">${CONTRACT_LABELS[connectionCheck.contractType]} (${connectionCheck.powerMw < 0.5 ? `${Math.round(connectionCheck.powerMw * 1000)} kW` : `${connectionCheck.powerMw} MW`}): ${lbl}</div>`;
             })()
           : '';
 
@@ -605,8 +605,11 @@ export function CapacityMap({
           <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-sky-400/50 bg-slate-950/92 px-3 py-1 text-[11px] text-white shadow-lg backdrop-blur-md whitespace-nowrap">
             <Sparkles className="h-3.5 w-3.5 shrink-0 text-sky-400" />
             <span>
-              <strong>Flexcheck:</strong> {connectionCheck.powerMw} MW •{' '}
-              {CONTRACT_LABELS[connectionCheck.contractType]}
+              <strong>Flexcheck:</strong>{' '}
+              {connectionCheck.powerMw < 0.5
+                ? `${Math.round(connectionCheck.powerMw * 1000)} kW`
+                : `${connectionCheck.powerMw} MW`}{' '}
+              • {CONTRACT_LABELS[connectionCheck.contractType]}
             </span>
             <span className="hidden xl:inline-flex items-center gap-1.5 text-[10px] text-slate-300">
               <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" />Direct

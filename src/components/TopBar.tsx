@@ -4,6 +4,7 @@ import {
   ArrowUpFromLine,
   Building2,
   Factory,
+  Home,
   MapPin,
   Moon,
   Sun,
@@ -24,6 +25,7 @@ interface TopBarProps {
 }
 
 const PERSONA_ICONS: Record<PersonaId, typeof Factory> = {
+  thuis: Home,
   bedrijf: Factory,
   opwek: Sun,
   gemeente: Building2,
@@ -83,7 +85,7 @@ export function TopBar({
               type="button"
               onClick={() => onSelectPersona(id)}
               title={p.tagline}
-              className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all cursor-pointer ${
+              className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-all cursor-pointer ${
                 active
                   ? darkMode
                     ? 'bg-sky-500 text-white shadow-sm'
@@ -95,7 +97,9 @@ export function TopBar({
             >
               <Icon className="h-3.5 w-3.5 shrink-0" />
               <span className="hidden 2xl:inline whitespace-nowrap">{p.shortLabel}</span>
-              <span className="2xl:hidden whitespace-nowrap">{p.shortLabel.split(' ')[0]}</span>
+              <span className="2xl:hidden whitespace-nowrap">
+                {id === 'netbeheerder' ? 'Netbeheer' : p.shortLabel.split(' ')[0]}
+              </span>
             </button>
           );
         })}

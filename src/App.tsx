@@ -103,7 +103,11 @@ export default function App() {
     }
 
     // Kies een passend voorbeeldstation & regio voor het verhaal van de persona
-    if (id === 'opwek') {
+    if (id === 'thuis') {
+      setSelectedNodeId('ls-utr-overvecht-noord');
+      setActiveRegion('utrecht');
+      setCameraCommand({ center: [52.104, 5.106], zoom: 12, nonce: Date.now() });
+    } else if (id === 'opwek') {
       setSelectedNodeId('ms-flv-zeewolde');
       const flv = REGION_BOOKMARKS.find((b) => b.id === 'flevoland')!;
       setActiveRegion('flevoland');
@@ -270,6 +274,7 @@ export default function App() {
         <InspectorDrawer
           state={selectedState}
           allStates={allStates}
+          activePersona={activePersona}
           connectionCheck={connectionCheck}
           onSelectNode={handleSelectNode}
           onClose={() => setSelectedNodeId(null)}

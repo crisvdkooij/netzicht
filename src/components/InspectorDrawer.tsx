@@ -7,6 +7,7 @@ import {
   Crosshair,
   Gauge,
   GitBranch,
+  Home,
   Info,
   Sparkles,
   Users,
@@ -15,13 +16,14 @@ import {
 } from 'lucide-react';
 import { LEVEL_META, STATUS_META } from '../data/personas';
 import { evaluateConnectionOptions } from '../engine/capacityEngine';
-import type { ConnectionCheckInput, EffectiveNodeState } from '../types/grid';
+import type { ConnectionCheckInput, EffectiveNodeState, PersonaId } from '../types/grid';
 import { ChainInspector } from './ChainInspector';
 import { LoadProfileChart } from './LoadProfileChart';
 
 interface InspectorDrawerProps {
   state: EffectiveNodeState | null;
   allStates: Record<string, EffectiveNodeState>;
+  activePersona: PersonaId;
   connectionCheck: ConnectionCheckInput;
   onSelectNode: (nodeId: string, flyTo?: boolean) => void;
   onClose: () => void;
@@ -32,6 +34,7 @@ interface InspectorDrawerProps {
 export function InspectorDrawer({
   state,
   allStates,
+  activePersona,
   connectionCheck,
   onSelectNode,
   onClose,
@@ -192,6 +195,42 @@ export function InspectorDrawer({
 
       {/* Scrollable Body */}
       <div className="custom-scrollbar flex-1 space-y-3.5 overflow-y-auto p-4">
+        {/* Thuis & Kleinzakelijk praktisch wijkadvies */}
+        {activePersona === 'thuis' && (
+          <div
+            className={`rounded-xl border p-3 text-xs ${
+              darkMode
+                ? 'border-pink-500/35 bg-pink-950/20 text-slate-200'
+                : 'border-pink-200 bg-pink-50/70 text-slate-800'
+            }`}
+          >
+            <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-pink-700 dark:text-pink-300">
+              <Home className="h-3.5 w-3.5" />
+              Praktisch inzicht voor Thuis &amp; Kleinzakelijk
+            </div>
+            <ul className="space-y-1 text-[11px] leading-snug">
+              <li>
+                • <strong>Verzwaring (3×25A – 3×80A):</strong>{' '}
+                {local.localStatus === 'congested'
+                  ? `Lokale ${node.level}-trafo zit vol (${local.peakLoadPct}%) — kans op wachttijd tot ${local.expectedResolutionYear ?? 'wijkverzwaring'}.`
+                  : `Lokale ${node.level}-trafo heeft ruimte (${local.peakLoadPct}%) — standaard aansluiting doorgaans mogelijk.`}
+              </li>
+              <li>
+                • <strong>Slim laden &amp; warmtepomp:</strong>{' '}
+                {local.offPeakFreeHoursWinter >= 8
+                  ? `${local.offPeakFreeHoursWinter} uur/dag vrije daluren buiten de avondpiek (17:00–21:00).`
+                  : 'Hoge continue belasting; thuis-/MKB-batterij of load-balancing aanbevolen.'}
+              </li>
+              <li>
+                • <strong>Zonnepanelen terugleveren:</strong>{' '}
+                {local.cablePoolingScore >= 75
+                  ? 'Hoge zonne-dichtheid — verhoogde kans op spanningspiek / afschakeling op zonnige middagen.'
+                  : 'Normaal risico op middag-spanningspiek bij teruglevering.'}
+              </li>
+            </ul>
+          </div>
+        )}
+
         {/* 1. Vertical Chain Inspector */}
         <ChainInspector
           state={state}
@@ -349,7 +388,11 @@ export function InspectorDrawer({
             <div className="flex items-center gap-1.5">
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
               <h4 className="text-xs font-semibold">
-                Aansluit- & Flexvergelijker ({connectionCheck.powerMw} MW)
+                Aansluit- &amp; Flexvergelijker (
+                {connectionCheck.powerMw < 0.5
+                  ? `${Math.round(connectionCheck.powerMw * 1000)} kW`
+                  : `${connectionCheck.powerMw} MW`}
+                )
               </h4>
             </div>
             <span className={`text-[10px] ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>

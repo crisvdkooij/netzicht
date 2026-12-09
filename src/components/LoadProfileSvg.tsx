@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Clock, Snowflake, Sun } from 'lucide-react';
 import { formatOffPeakHint } from '../data/glossary';
+import { CHAIN_LINK_META } from '../data/meta';
 import type { AreaEvaluation, Season } from '../types/vnext';
 import { TermTip } from './TermTip';
 
@@ -9,6 +10,7 @@ interface LoadProfileSvgProps {
   season: Season;
   onChangeSeason: (s: Season) => void;
   selectedHour: number | null;
+  onSelectHour?: (h: number | null) => void;
   plainLanguage: boolean;
   onOpenGlossary: (termKey: string) => void;
   darkMode: boolean;
@@ -19,11 +21,13 @@ export function LoadProfileSvg({
   season,
   onChangeSeason,
   selectedHour,
+  onSelectHour,
   plainLanguage,
   onOpenGlossary,
   darkMode,
 }: LoadProfileSvgProps) {
   const [hoveredHour, setHoveredHour] = useState<number | null>(null);
+  const [pinnedHour, setPinnedHour] = useState<number | null>(null);
 
   const values =
     season === 'winter' ? evaluation.hourlyWinterPct : evaluation.hourlySummerPct;
@@ -34,11 +38,11 @@ export function LoadProfileSvg({
 
   const maxPct = Math.max(120, Math.ceil(Math.max(...values) / 10) * 10 + 10);
   const width = 336;
-  const height = 128;
-  const padL = 30;
+  const height = 132;
+  const padL = 34;
   const padR = 8;
   const padT = 10;
-  const padB = 20;
+  const padB = 22;
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
   const yFor = (p: number) => padT + plotH - (Math.min(p, maxPct) / maxPct) * plotH;
@@ -47,8 +51,18 @@ export function LoadProfileSvg({
   const barW = Math.max(5, slot - 3);
 
   const peakHour = values.indexOf(Math.max(...values));
-  const activeHour = hoveredHour ?? selectedHour ?? peakHour;
+  const activeHour = hoveredHour ?? selectedHour ?? pinnedHour ?? peakHour;
   const activePct = values[activeHour] ?? 0;
+
+  const bottleneckDisplay = plainLanguage
+    ? CHAIN_LINK_META[evaluation.bottleneckLink.id].plainLabel
+    : evaluation.bottleneckLink.label;
+
+  const handleBarSelect = (hour: number) => {
+    const next = (selectedHour ?? pinnedHour) === hour ? null : hour;
+    setPinnedHour(next);
+    onSelectHour?.(next);
+  };
 
   return (
     <div
@@ -58,67 +72,71 @@ export function LoadProfileSvg({
     >
       <div className="mb-2 flex items-center justify-between gap-2">
         <span className="flex items-center gap-1.5 text-xs font-bold">
-          <Clock className="h-3.5 w-3.5 text-violet-500" />
+          <Clock className="h-3.5 w-3.5 text-violet-600 dark:text-violet-300" aria-hidden="true" />
           Dagverloop knelpunt
         </span>
         <div
-          className={`flex rounded-lg p-0.5 text-[10px] font-semibold ${
+          role="group"
+          aria-label="Seizoen voor dagverloop"
+          className={`flex rounded-lg p-0.5 text-[11px] font-semibold ${
             darkMode ? 'bg-slate-800' : 'bg-slate-200/80'
           }`}
         >
           <button
             type="button"
+            aria-pressed={season === 'winter'}
             onClick={() => onChangeSeason('winter')}
-            className={`flex items-center gap-1 rounded-md px-2 py-0.5 cursor-pointer ${
+            className={`flex items-center gap-1 rounded-md px-2 py-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
               season === 'winter'
                 ? darkMode
                   ? 'bg-slate-700 text-white'
-                  : 'bg-white text-slate-900 shadow-2xs'
-                : 'text-slate-500'
+                  : 'bg-white text-slate-950 shadow-2xs'
+                : darkMode
+                  ? 'text-slate-300'
+                  : 'text-slate-700'
             }`}
           >
-            <Snowflake className="h-3 w-3 text-sky-500" />
+            <Snowflake className="h-3 w-3 text-sky-600 dark:text-sky-400" aria-hidden="true" />
             Winter
           </button>
           <button
             type="button"
+            aria-pressed={season === 'summer'}
             onClick={() => onChangeSeason('summer')}
-            className={`flex items-center gap-1 rounded-md px-2 py-0.5 cursor-pointer ${
+            className={`flex items-center gap-1 rounded-md px-2 py-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
               season === 'summer'
                 ? darkMode
                   ? 'bg-slate-700 text-white'
-                  : 'bg-white text-slate-900 shadow-2xs'
-                : 'text-slate-500'
+                  : 'bg-white text-slate-950 shadow-2xs'
+                : darkMode
+                  ? 'text-slate-300'
+                  : 'text-slate-700'
             }`}
           >
-            <Sun className="h-3 w-3 text-amber-500" />
+            <Sun className="h-3 w-3 text-amber-600 dark:text-amber-400" aria-hidden="true" />
             Zomer
           </button>
         </div>
       </div>
 
       <div
-        className={`mb-2 rounded-lg px-2.5 py-1.5 text-[11px] font-medium leading-snug ${
+        className={`mb-2 rounded-lg px-2.5 py-2 text-xs font-medium leading-snug ${
           freeHours >= 8
             ? darkMode
-              ? 'bg-violet-500/15 text-violet-200 border border-violet-500/30'
-              : 'bg-violet-50 text-violet-900 border border-violet-200'
+              ? 'bg-violet-500/15 text-violet-100 border border-violet-500/35'
+              : 'bg-violet-50 text-violet-950 border border-violet-200'
             : darkMode
-              ? 'bg-red-500/15 text-red-200 border border-red-500/30'
-              : 'bg-red-50 text-red-900 border border-red-200'
+              ? 'bg-red-500/15 text-red-100 border border-red-500/35'
+              : 'bg-red-50 text-red-950 border border-red-200'
         }`}
       >
         {freeHours >= 8 ? (
           <>
             <strong>{freeHours} uur/dag</strong> ruimte ({formatOffPeakHint(evaluation.direction, freeHours)}) — geschikt voor{' '}
             {plainLanguage ? (
-              <>
-                stroom buiten piekuren (
-                <TermTip termKey="TDTR" darkMode={darkMode} onOpenGlossary={onOpenGlossary}>
-                  TDTR
-                </TermTip>
-                )
-              </>
+              <TermTip termKey="TDTR" darkMode={darkMode} onOpenGlossary={onOpenGlossary}>
+                stroom buiten piekuren
+              </TermTip>
             ) : (
               <TermTip termKey="TDTR" darkMode={darkMode} onOpenGlossary={onOpenGlossary}>
                 TDTR
@@ -131,6 +149,8 @@ export function LoadProfileSvg({
       </div>
 
       <svg
+        role="img"
+        aria-label={`24-uurs dagverloop in ${season === 'winter' ? 'de winter' : 'de zomer'}: piek ${Math.max(...values)}% om ${String(peakHour).padStart(2, '0')}:00, ${freeHours} uur per dag onder 75% op ${bottleneckDisplay}`}
         viewBox={`0 0 ${width} ${height}`}
         className="w-full overflow-visible select-none"
         onMouseLeave={() => setHoveredHour(null)}
@@ -154,9 +174,9 @@ export function LoadProfileSvg({
                 y2={y}
                 stroke={
                   tick === 100
-                    ? '#ef4444'
+                    ? '#dc2626'
                     : tick === 75
-                      ? '#8b5cf6'
+                      ? '#7c3aed'
                       : darkMode
                         ? '#334155'
                         : '#cbd5e1'
@@ -166,11 +186,17 @@ export function LoadProfileSvg({
               />
               <text
                 x={padL - 4}
-                y={y + 3}
+                y={y + 3.5}
                 textAnchor="end"
                 className="font-mono-num"
-                fontSize="9"
-                fill={tick === 100 ? '#ef4444' : tick === 75 ? '#8b5cf6' : '#64748b'}
+                fontSize="10.5"
+                fill={
+                  tick === 100
+                    ? darkMode ? '#fca5a5' : '#b91c1c'
+                    : tick === 75
+                      ? darkMode ? '#c4b5fd' : '#6d28d9'
+                      : darkMode ? '#cbd5e1' : '#475569'
+                }
               >
                 {tick}%
               </text>
@@ -194,8 +220,20 @@ export function LoadProfileSvg({
           return (
             <g
               key={hour}
+              role="button"
+              tabIndex={0}
+              aria-label={`${String(hour).padStart(2, '0')}:00 uur: ${val}% belasting`}
               onMouseEnter={() => setHoveredHour(hour)}
-              className="cursor-pointer"
+              onFocus={() => setHoveredHour(hour)}
+              onBlur={() => setHoveredHour(null)}
+              onClick={() => handleBarSelect(hour)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handleBarSelect(hour);
+                }
+              }}
+              className="cursor-pointer focus:outline-none"
             >
               <rect x={padL + hour * slot} y={padT} width={slot} height={plotH} fill="transparent" />
               <rect
@@ -205,7 +243,7 @@ export function LoadProfileSvg({
                 height={h}
                 rx={2}
                 fill={col}
-                opacity={hoveredHour === null && selectedHour === null ? 0.88 : isFocus ? 1 : 0.42}
+                opacity={hoveredHour === null && selectedHour === null && pinnedHour === null ? 0.9 : isFocus ? 1 : 0.45}
               />
               {isFocus && (
                 <rect
@@ -216,7 +254,7 @@ export function LoadProfileSvg({
                   rx={2.5}
                   fill="none"
                   stroke={darkMode ? '#f8fafc' : '#0f172a'}
-                  strokeWidth={1.3}
+                  strokeWidth={1.4}
                 />
               )}
             </g>
@@ -230,20 +268,20 @@ export function LoadProfileSvg({
             y={height - 4}
             textAnchor="middle"
             className="font-mono-num"
-            fontSize="9"
-            fill={darkMode ? '#94a3b8' : '#64748b'}
+            fontSize="10.5"
+            fill={darkMode ? '#cbd5e1' : '#475569'}
           >
             {String(h).padStart(2, '0')}u
           </text>
         ))}
       </svg>
 
-      <div className={`mt-1 flex items-center justify-between text-[11px] ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-        <span className="font-mono-num font-semibold">
+      <div className={`mt-1 flex items-center justify-between gap-2 text-[11px] ${darkMode ? 'text-slate-200' : 'text-slate-700'}`}>
+        <span className="font-mono-num font-semibold shrink-0">
           {String(activeHour).padStart(2, '0')}:00–{String((activeHour + 1) % 24).padStart(2, '0')}:00
         </span>
-        <span className="font-mono-num">
-          <strong>{activePct}%</strong> op {evaluation.bottleneckLink.label}
+        <span className="font-mono-num truncate">
+          <strong>{activePct}%</strong> op {bottleneckDisplay}
         </span>
       </div>
     </div>

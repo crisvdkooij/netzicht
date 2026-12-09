@@ -43,7 +43,7 @@ export const PERSONA_META: Record<PersonaId, PersonaMeta> = {
     label: 'Opwek & Opslag',
     shortLabel: 'Opwek',
     questionHeading: 'Waar kan ik invoeden of opslaan?',
-    questionSub: 'Voor zonneparken, windparken en batterijen: vergelijk vaste ruimte met cable pooling en middag-flex.',
+    questionSub: 'Voor zonneparken, windparken en batterijen: vergelijk vaste ruimte met aansluiting delen en middag-flex.',
     defaultDirection: 'invoeding',
     defaultFocusTier: 'chain',
     defaultColorMode: 'status',
@@ -76,9 +76,15 @@ export const STATUS_META: Record<
   CapacityStatus,
   {
     label: string;
+    plainLabel: string;
     thuisLabel: string;
     shortLabel: string;
+    symbol: string;
     color: string;
+    badgeBg: string;
+    badgeText: string;
+    textLight: string;
+    textDark: string;
     fillLight: string;
     fillDark: string;
     severity: number;
@@ -86,49 +92,86 @@ export const STATUS_META: Record<
 > = {
   available: {
     label: 'Ruim beschikbaar',
+    plainLabel: 'Ruim beschikbaar',
     thuisLabel: 'Kan direct',
     shortLabel: 'Ruim',
+    symbol: '✓',
     color: '#10b981',
+    badgeBg: '#047857',
+    badgeText: '#ffffff',
+    textLight: '#047857',
+    textDark: '#34d399',
     fillLight: '#10b981',
     fillDark: '#10b981',
     severity: 0,
   },
   limited: {
     label: 'Beperkte ruimte',
+    plainLabel: 'Beperkte ruimte',
     thuisLabel: 'Kan, net is krap',
     shortLabel: 'Beperkt',
+    symbol: '~',
     color: '#eab308',
+    badgeBg: '#facc15',
+    badgeText: '#0f172a',
+    textLight: '#854d0e',
+    textDark: '#fde047',
     fillLight: '#eab308',
     fillDark: '#ca8a04',
     severity: 1,
   },
   peak_flex: {
     label: 'Alleen buiten de piek (TDTR/flex)',
+    plainLabel: 'Mogelijk buiten piekuren',
     thuisLabel: 'Kan met slim sturen',
     shortLabel: 'Piek / Flex',
+    symbol: '⚡',
     color: '#8b5cf6',
+    badgeBg: '#6d28d9',
+    badgeText: '#ffffff',
+    textLight: '#6d28d9',
+    textDark: '#c4b5fd',
     fillLight: '#8b5cf6',
     fillDark: '#7c3aed',
     severity: 2,
   },
   investigation: {
     label: 'Congestieonderzoek',
+    plainLabel: 'Onderzoek naar ruimte',
     thuisLabel: 'In onderzoek',
     shortLabel: 'Onderzoek',
+    symbol: '?',
     color: '#f97316',
+    badgeBg: '#c2410c',
+    badgeText: '#ffffff',
+    textLight: '#c2410c',
+    textDark: '#fdba74',
     fillLight: '#f97316',
     fillDark: '#ea580c',
     severity: 3,
   },
   congested: {
     label: 'Geen ruimte, wachtrij',
+    plainLabel: 'Geen vaste ruimte, wachtrij',
     thuisLabel: 'Eerst netverzwaring',
     shortLabel: 'Wachtrij',
+    symbol: '×',
     color: '#ef4444',
+    badgeBg: '#b91c1c',
+    badgeText: '#ffffff',
+    textLight: '#b91c1c',
+    textDark: '#fca5a5',
     fillLight: '#ef4444',
     fillDark: '#dc2626',
     severity: 4,
   },
+};
+
+export const TIER_GROUP_COLORS: Record<'ehs' | 'hs' | 'ms' | 'ls', string> = {
+  ehs: '#0369a1',
+  hs: '#0f766e',
+  ms: '#4338ca',
+  ls: '#be185d',
 };
 
 export const CHAIN_LINK_META: Record<
@@ -148,7 +191,7 @@ export const CHAIN_LINK_META: Record<
     plainLabel: 'Landelijk hoogspanningsnet',
     shortLabel: 'EHS',
     voltageLabel: '380 · 220 kV',
-    color: '#0284c7',
+    color: '#0369a1',
     tierGroup: 'ehs',
     order: 0,
   },
@@ -157,7 +200,7 @@ export const CHAIN_LINK_META: Record<
     plainLabel: 'Landelijk verdeelstation',
     shortLabel: 'Koppel',
     voltageLabel: '380/150 kV',
-    color: '#0ea5e9',
+    color: '#075985',
     tierGroup: 'ehs',
     order: 1,
   },
@@ -166,7 +209,7 @@ export const CHAIN_LINK_META: Record<
     plainLabel: 'Regionaal transportnet',
     shortLabel: 'HS',
     voltageLabel: '150 · 110 kV',
-    color: '#0d9488',
+    color: '#0f766e',
     tierGroup: 'hs',
     order: 2,
   },
@@ -175,7 +218,7 @@ export const CHAIN_LINK_META: Record<
     plainLabel: 'Regionaal onderstation',
     shortLabel: 'OS',
     voltageLabel: '150/10–50 kV',
-    color: '#14b8a6',
+    color: '#115e59',
     tierGroup: 'hs',
     order: 3,
   },
@@ -184,7 +227,7 @@ export const CHAIN_LINK_META: Record<
     plainLabel: 'Wijk- en bedrijvennet',
     shortLabel: 'MS',
     voltageLabel: '10–20 kV',
-    color: '#6366f1',
+    color: '#4338ca',
     tierGroup: 'ms',
     order: 4,
   },
@@ -193,7 +236,7 @@ export const CHAIN_LINK_META: Record<
     plainLabel: 'Transformatorhuisje in de wijk',
     shortLabel: 'Wijktrafo',
     voltageLabel: '10/0,4 kV',
-    color: '#a855f7',
+    color: '#7e22ce',
     tierGroup: 'ls',
     order: 5,
   },
@@ -202,7 +245,7 @@ export const CHAIN_LINK_META: Record<
     plainLabel: 'Kabel in de straat',
     shortLabel: 'LS',
     voltageLabel: '0,4 kV',
-    color: '#ec4899',
+    color: '#be185d',
     tierGroup: 'ls',
     order: 6,
   },
@@ -234,12 +277,12 @@ export const COLOR_MODE_LABELS: Record<ColorMode, string> = {
   hourly_load: 'Belasting per uur',
 };
 
-export const BOTTLENECK_COLORS: Record<'none' | 'ehs' | 'hs' | 'ms' | 'ls', { label: string; color: string }> = {
-  none: { label: 'Geen knelpunt', color: '#10b981' },
-  ehs: { label: 'EHS · landelijk net (380/220 kV)', color: '#0284c7' },
-  hs: { label: 'HS · regionaal transport (150 kV)', color: '#f59e0b' },
-  ms: { label: 'MS · middenspanning (10–20 kV)', color: '#6366f1' },
-  ls: { label: 'LS · wijk & straat (0,4 kV)', color: '#ec4899' },
+export const BOTTLENECK_COLORS: Record<'none' | 'ehs' | 'hs' | 'ms' | 'ls', { label: string; plainLabel: string; color: string }> = {
+  none: { label: 'Geen knelpunt', plainLabel: 'Geen knelpunt', color: '#10b981' },
+  ehs: { label: 'EHS · landelijk net (380/220 kV)', plainLabel: 'Landelijk net (380/220 kV)', color: TIER_GROUP_COLORS.ehs },
+  hs: { label: 'HS · regionaal transport (150 kV)', plainLabel: 'Regionaal net (150 kV)', color: TIER_GROUP_COLORS.hs },
+  ms: { label: 'MS · middenspanning (10–20 kV)', plainLabel: 'Wijk- & bedrijvennet (10–20 kV)', color: TIER_GROUP_COLORS.ms },
+  ls: { label: 'LS · wijk & straat (0,4 kV)', plainLabel: 'Wijktrafo & straat (0,4 kV)', color: TIER_GROUP_COLORS.ls },
 };
 
 export const YEAR_FREE_BUCKETS = [

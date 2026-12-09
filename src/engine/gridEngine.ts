@@ -367,8 +367,8 @@ function evaluateContracts(
     summary: fixedOk
       ? 'Vast contract past al — daluren bieden wel lagere tarieven.'
       : tdtrOk
-        ? `${freeHours} uur/dag ≥ 25% vrij op ${bottleneck.label}. Verkort doorlooptijd met ~${Math.max(0, baseWait - tdtrWait).toFixed(1)} jaar.`
-        : `Slechts ${freeHours} uur/dag vrije marge op ${bottleneck.label}; onvoldoende voor alleen TDTR.`,
+        ? `${freeHours} uur/dag ≥ 25% vrij buiten piekuren. Verkort wachttijd met ~${Math.max(0, baseWait - tdtrWait).toFixed(1)} jaar.`
+        : `Slechts ${freeHours} uur/dag vrije marge; onvoldoende voor alleen daluren.`,
   };
 
   const nonFirmOk =
@@ -384,10 +384,10 @@ function evaluateContracts(
     estimatedWaitYears: nonFirmWait,
     timeSavedYears: Number(Math.max(0, baseWait - nonFirmWait).toFixed(1)),
     summary: fixedOk
-      ? 'Geen piek-afregeling nodig.'
+      ? 'Geen tijdelijk terugschakelen nodig.'
       : nonFirmOk
-        ? `Mogelijk met 5–12% afregeling tijdens topuren op ${bottleneck.label}.`
-        : `Structurele overbelasting op ${bottleneck.label} te groot voor non-firm ATO.`,
+        ? `Mogelijk met 5–12% tijdelijk terugschakelen tijdens extreme piekuren.`
+        : `Structurele overbelasting is te groot voor een afregelbaar contract.`,
   };
 
   const batOk =
@@ -397,15 +397,15 @@ function evaluateContracts(
   const batWait = fixedOk ? 0 : batOk ? 0.5 : Math.max(1, baseWait - 1);
   const battery: ContractOptionEvaluation = {
     type: 'batterij_combi',
-    label: 'Met Batterij (Peakshaving)',
+    label: 'Met Batterij (Piekopvang)',
     feasibility: fixedOk ? 'direct' : batOk ? 'met_flex' : 'wachtrij',
     estimatedWaitYears: batWait,
     timeSavedYears: Number(Math.max(0, baseWait - batWait).toFixed(1)),
     summary: fixedOk
       ? 'Geen bufferbatterij vereist voor netinpassing.'
       : batOk
-        ? `Peakshaving (score ${area.batterySuitabilityScore}/100) vlakt de netpiek met ~55% af.`
-        : `Batterij verlicht piek, maar structurele basislast blijft te hoog.`,
+        ? `Piekopvang met batterij (score ${area.batterySuitabilityScore}/100) vlakt de netpiek met ~55% af.`
+        : `Batterij verlicht de piek, maar structurele basislast blijft te hoog.`,
   };
 
   const list: ContractOptionEvaluation[] = [vast, tdtr, nonFirm, battery];
@@ -422,8 +422,8 @@ function evaluateContracts(
       summary: fixedOk
         ? 'Eigen vaste invoedingsruimte direct beschikbaar.'
         : cpOk
-          ? `Hoge wind/zon complementariteit (score ${area.cablePoolingScore}/100): aansluiting delen direct kansrijk!`
-          : `Beperkte complementariteit (score ${area.cablePoolingScore}/100) voor cable pooling.`,
+          ? `Hoge wind/zon-aanvulling (score ${area.cablePoolingScore}/100): aansluiting delen direct kansrijk.`
+          : `Beperkte wind/zon-aanvulling (score ${area.cablePoolingScore}/100) om aansluiting te delen.`,
     });
   }
 
@@ -614,7 +614,7 @@ export function findNearestAvailableArea(
   return best;
 }
 
-/** Berekent samengevatte 5-status verdeling per netvlakgroep voor de linker zijbalk */
+/** Berekent samengevatte 5-status verdeling per netvlakgroep over alle 7 schakels */
 export function computeTierSummaryBars(
   evaluations: Record<string, AreaEvaluation>,
 ): Record<'ehs' | 'hs' | 'ms' | 'ls', Record<CapacityStatus, number>> {
@@ -627,15 +627,22 @@ export function computeTierSummaryBars(
   });
   const res = { ehs: empty(), hs: empty(), ms: empty(), ls: empty() };
 
+  const worstStatus = (ids: ChainLinkId[], links: LinkEvaluation[]): CapacityStatus => {
+    let worst: CapacityStatus = 'available';
+    for (const id of ids) {
+      const link = links.find((l) => l.id === id);
+      if (link && STATUS_META[link.status].severity > STATUS_META[worst].severity) {
+        worst = link.status;
+      }
+    }
+    return worst;
+  };
+
   for (const ev of Object.values(evaluations)) {
-    const ehsL = ev.links.find((l) => l.id === 'ehs')!;
-    const hsL = ev.links.find((l) => l.id === 'hs')!;
-    const msL = ev.links.find((l) => l.id === 'ms')!;
-    const lsL = ev.links.find((l) => l.id === 'ls')!;
-    res.ehs[ehsL.status] += 1;
-    res.hs[hsL.status] += 1;
-    res.ms[msL.status] += 1;
-    res.ls[lsL.status] += 1;
+    res.ehs[worstStatus(['ehs', 'koppelstation'], ev.links)] += 1;
+    res.hs[worstStatus(['hs', 'onderstation'], ev.links)] += 1;
+    res.ms[worstStatus(['ms'], ev.links)] += 1;
+    res.ls[worstStatus(['wijkstation', 'ls'], ev.links)] += 1;
   }
 
   return res;
